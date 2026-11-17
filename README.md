@@ -154,7 +154,7 @@
 | 平台 | 说明 |
 |------|------|
 | **EdgeOne Pages** | 静态站点 + Edge Functions + KV Storage 全栈托管 |
-| **线上地址** | [jinxin-twlhpwzz.edgeone.cool](https://jinxin-twlhpwzz.edgeone.cool) |
+| **线上地址** | [jinxin-global-7r9lo8rl.edgeone.dev](https://jinxin-global-7r9lo8rl.edgeone.dev) |
 | **任意静态服务器** | `dist/` 目录直接部署 |
 
 ### 后端架构
