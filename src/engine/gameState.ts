@@ -37,6 +37,8 @@ export function createInitialState(difficulty: Difficulty = 'normal', seed = Mat
     : `嘉庆${startYear - 1795}年春，本号正式挂牌营业。愿以信义为本，汇通天下。`;
 
   const initialState: GameState = {
+    financialEntries: [], quarterlyRecords: [], transferOrders: [], officialRemittance: null,
+    operatingDebt: 0, emergencyLoan: 0, riskThisQuarter: false, historyStartQuarter: 0,
     gameId, revision: 0, randomSeed: seed, completedQuarters: 0,
     selections: {}, eventReturn: 'morning', annualStep: 1,
     auditResults: {}, annualHistory: [], staffChoices: {}, recruitmentCandidate: null,

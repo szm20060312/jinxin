@@ -18,32 +18,14 @@ export const STORY_OFFICIAL_SILVER: GameEvent = {
   id: 'story_official_silver',
   type: 'story',
   title: '官银汇兑之邀',
-  description:
-    '山西巡抚衙门遣人送来密函：朝廷军饷需从太原解往西安大营，共二十万两。' +
-    '巡抚大人素知本号信誉卓著，欲托付汇兑。然此乃官银，一旦接下——\n\n' +
-    '• 利：官府好感大涨，日后官银汇兑源源不断\n' +
-    '• 弊：若途中被劫或延误，票号将信誉扫地，甚至遭查抄',
+  description: '山西巡抚托付军饷二十万两，要求冬季在汉口兑付。受托银留在收款地，汉口须先备银兑付，次季收回垫款。汇费为实际兑付金额的 2%。',
   options: [
-    {
-      id: 'accept',
-      text: '接！官银汇兑是通往晋商顶层的铁券',
-      effects: {
-        silver: { inTransit: 200_000 },
-        connections: { government: 20 },
-        reputation: 5,
-      },
-      outcomeDescription: '你接下官银差事，巡抚大人甚为满意。二十万两军饷已在途，务保万无一失。',
-    },
-    {
-      id: 'decline',
-      text: '婉拒——根基未稳，不敢涉险',
-      effects: {
-        connections: { government: -10 },
-        reputation: -3,
-      },
-      outcomeDescription:
-        '你以"号规尚在整饬"为由婉拒。巡抚虽未动怒，但太原官场开始议论：此号胆小，不堪大用。',
-    },
+    { id: 'accept', text: '全接 · 冬季兑付二十万两', effects: { connections: { government: 10 }, reputation: 2 },
+      outcomeDescription: '官银受托本金已登记，冬季兑付。请提前调拨。' },
+    { id: 'split', text: '协商分批 · 冬季与次年春各十万两', effects: { connections: { government: 5 } },
+      outcomeDescription: '官府同意分批，余款将在次年春兑付。' },
+    { id: 'decline', text: '婉拒 · 保留周转资金', effects: { connections: { government: -8 } },
+      outcomeDescription: '你婉拒差事，本号保留自有库银。' },
   ],
   condition: {
     minReputation: 55,

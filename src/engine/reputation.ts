@@ -3,7 +3,7 @@
 // ============================================================
 
 import type { GameState, ReputationTier } from '../types';
-import { getReputationTier, MIN_RESERVE_RATIO } from '../data/constants';
+import { getReputationTier, MIN_RESERVE_RATIO, CIPHER_SAFE_MONTHS } from '../data/constants';
 import { calcReserveRatio, calcTurnoverDays } from './resources';
 
 // ---- 季度信誉自然变动 ----
@@ -42,9 +42,9 @@ export function calcSeasonalReputationChange(state: GameState): number {
 
   // 3. 密押安全（基础方案用太久会掉信誉）
   // 惩罚在阻尼之后单独扣减，确保过期密押有实感影响
-  const cipherSafety = state.cipher.monthsUsed / 12; // 使用年数
+  const cipherSafety = state.cipher.monthsUsed / CIPHER_SAFE_MONTHS[state.cipher.current]; // 使用年数
   let cipherPenalty = 0;
-  if (cipherSafety > 1.2) {
+  if (cipherSafety >= 1) {
     cipherPenalty = -3;
   }
 

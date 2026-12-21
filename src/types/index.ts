@@ -111,6 +111,7 @@ export interface EventEffects {
   silver?: Partial<Record<BranchId | 'headquarters' | 'inTransit', number>>;
   reputation?: number;
   connections?: Partial<Connections>;
+  externalDeposits?: number;
   staffLoyalty?: number; // 按 staff id
   cipherChange?: CipherScheme;
 }
@@ -168,6 +169,10 @@ export interface AnnualLedger {
   totalProfit: number;
   totalLoss: number;
   discrepancies: LedgerDiscrepancy[];
+  complete?: boolean;
+  cashChange?: number;
+  revenue?: number;
+  expenses?: number;
 }
 
 export interface BranchAnnualReport {
@@ -186,8 +191,61 @@ export interface LedgerDiscrepancy {
   actualReason?: string;   // 真实原因（查账后揭示）
 }
 
+export type CashAccount = 'headquarters' | BranchId | 'inTransit';
+export interface FinancialEntry {
+  year: number;
+  season: GameDate['season'];
+  category: 'operations' | 'decision' | 'event' | 'audit' | 'recruit' | 'dividend' | 'capital' | 'transfer' | 'remittance';
+  description: string;
+  changes: Record<CashAccount, number>;
+  cashChange: number;
+  profit: number;
+}
+export interface TransferOrder {
+  id: string;
+  source: Exclude<CashAccount, 'inTransit'>;
+  target: Exclude<CashAccount, 'inTransit'>;
+  amount: number;
+  departureQuarter: number;
+  arrivalQuarter: number;
+  status: 'pending' | 'arrived';
+}
+export interface QuarterlyRecord {
+  year: number;
+  season: GameDate['season'];
+  beginning: number;
+  ending: number;
+  hankouVolume: number;
+  zhangjiakouVolume: number;
+  hankouRevenue: number;
+  zhangjiakouRevenue: number;
+  loanInterest: number;
+  depositExpense: number;
+  operatingExpense: number;
+  netIncome: number;
+  risk: boolean;
+  graduates: number[];
+}
+export interface OfficialRemittance {
+  principal: number;
+  escrow: number;
+  installments: { quarter: number; remaining: number }[];
+  receivables: { quarter: number; amount: number }[];
+  paid: number;
+  fees: number;
+  delayed: boolean;
+}
+
 // ---- 游戏状态根对象 ----
 export interface GameState {
+  financialEntries: FinancialEntry[];
+  quarterlyRecords: QuarterlyRecord[];
+  transferOrders: TransferOrder[];
+  officialRemittance: OfficialRemittance | null;
+  operatingDebt: number;
+  emergencyLoan: number;
+  riskThisQuarter: boolean;
+  historyStartQuarter: number;
   gameId: string;
   revision: number;
   randomSeed: number;

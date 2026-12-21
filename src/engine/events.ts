@@ -89,6 +89,7 @@ export function markEventTriggered(state: GameState, event: GameEvent): GameStat
 export function getPendingStoryEvents(state: GameState): GameEvent[] {
   return STORY_EVENTS.filter(event => {
     if (hasEventTriggered(state, event.id)) return false;
+    if (event.id === 'story_official_silver' && state.date.season !== 3) return false;
     return checkEventCondition(state, event.condition);
   });
 }

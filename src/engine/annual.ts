@@ -30,55 +30,21 @@ import { chance, randomInt } from '../utils/random';
  */
 export function generateAnnualLedger(state: GameState): AnnualLedger {
   const year = state.date.year;
-  const branchReports = generateBranchReports(state);
-  const discrepancies = generateDiscrepancies(state);
-
-  // 估算全年利润（当前总银两 - 初始总银两，扣减事件影响取近似）
-  // 实际上 4 季模拟已有累计，此处用分号报表汇总
-  const totalRevenue = branchReports.reduce((s, r) => s + r.revenue, 0);
-  const totalExpenses = branchReports.reduce((s, r) => s + r.expenses, 0);
-  const totalProfit = totalRevenue - totalExpenses;
-
-  return {
-    year,
-    branchReports,
-    totalProfit,
-    totalLoss: totalProfit < 0 ? Math.abs(totalProfit) : 0,
-    discrepancies,
-  };
-}
-
-/** 生成各分号年度报表 */
-function generateBranchReports(state: GameState): BranchAnnualReport[] {
-  const branches: BranchId[] = ['hankou', 'zhangjiakou'];
-
-  return branches.map(bid => {
-    const branch = state.branches[bid];
-    // 估算：每季业务量 × 4，收入基于汇费率，支出基于存息+运营
-    const estimatedYearlyVolume = branch.businessVolume * 4;
-    const feeRate = bid === 'hankou'
-      ? state.pricing.hankouFee / 100
-      : state.pricing.zhangjiakouFee / 100;
-    const revenue = Math.round(estimatedYearlyVolume * feeRate);
-    // 支出：存银利息 + 运营分摊
-    const expenses = Math.round(branch.silver * (state.pricing.depositRate / 100) + 2000);
-    const profit = revenue - expenses;
-
-    // 问题数：基于分号状态和掌柜忠诚度
-    let issueCount = 0;
-    if (branch.status !== 'normal') issueCount += 1;
-    if (branch.managerLoyalty < 50) issueCount += randomInt(0, 2);
-    if (branch.managerLoyalty < 30) issueCount += 1;
-
-    return {
-      branchId: bid,
-      revenue,
-      expenses,
-      profit,
-      businessCount: Math.max(1, Math.round(estimatedYearlyVolume / 5000)),
-      issueCount,
-    };
+  const records = state.quarterlyRecords.filter(r => r.year === year);
+  const entries = state.financialEntries.filter(e => e.year === year);
+  const branchReports: BranchAnnualReport[] = (['hankou', 'zhangjiakou'] as const).map(branchId => {
+    const revenue = records.reduce((sum, r) => sum + (branchId === 'hankou' ? r.hankouRevenue : r.zhangjiakouRevenue), 0);
+    const volume = records.reduce((sum, r) => sum + (branchId === 'hankou' ? r.hankouVolume : r.zhangjiakouVolume), 0);
+    return { branchId, revenue, expenses: records.length * 500, profit: revenue - records.length * 500,
+      businessCount: Math.round(volume / 5000), issueCount: records.filter(r => r.risk).length };
   });
+  const totalProfit = entries.reduce((sum, e) => sum + e.profit, 0);
+  return { year, branchReports, totalProfit, totalLoss: Math.max(0, -totalProfit),
+    complete: records.length === 4, cashChange: entries.reduce((sum, e) => sum + e.cashChange, 0),
+    revenue: entries.reduce((sum, e) => sum + Math.max(0, e.profit), 0),
+    expenses: entries.reduce((sum, e) => sum + Math.max(0, -e.profit), 0),
+    discrepancies: generateDiscrepancies(state) };
+
 }
 
 /** 随机生成账目差异（0~2 条） */
@@ -105,8 +71,8 @@ function generateDiscrepancies(state: GameState): LedgerDiscrepancy[] {
   for (const bid of branches) {
     const branch = state.branches[bid];
     // 忠诚度越低，越多差异
-    const baseChance = branch.managerLoyalty < 40 ? 0.6 :
-                        branch.managerLoyalty < 60 ? 0.35 : 0.15;
+    const hasRisk = state.quarterlyRecords.some(r => r.year === state.date.year && r.risk);
+    const baseChance = branch.managerLoyalty < 40 ? 0.6 : branch.managerLoyalty < 60 ? 0.35 : hasRisk ? 0.15 : 0;
 
     if (chance(baseChance)) {
       const amount = randomInt(800, 8_000);
@@ -208,7 +174,10 @@ export function calcDividendOptions(ledger: AnnualLedger, available = Infinity):
     directive: 'reputation',
   };
 
-  return [plan1, plan2, plan3];
+  return [plan1, plan2, plan3].map(plan => {
+    const reserveAmount = profit - plan.ownerAmount - plan.staffAmount;
+    return { ...plan, reserveAmount, effects: { ...plan.effects, silver: { headquarters: -plan.ownerAmount - plan.staffAmount } } };
+  });
 }
 
 // ================================================================

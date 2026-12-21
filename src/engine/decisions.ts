@@ -73,7 +73,7 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
       label: `向汉口分号拨银 30,000 两${hkCrisis}${hq < 30_000 ? ' — 库银不足' : ''}`,
       effects: { silver: { headquarters: -30_000, inTransit: 30_000 } },
       _fundTransfer: { target: 'hankou', amount: 30_000 },
-      predictedImpact: '3 万两在途，每季半数抵达汉口',
+      predictedImpact: '3 万两在途，下一季抵达汉口',
       disabled: hq < 30_000,
       disabledReason: '总号库银不足 30,000 两',
     },
@@ -82,7 +82,7 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
       label: `向张家口分号拨银 25,000 两${zjkCrisis}${hq < 25_000 ? ' — 库银不足' : ''}`,
       effects: { silver: { headquarters: -25_000, inTransit: 25_000 } },
       _fundTransfer: { target: 'zhangjiakou', amount: 25_000 },
-      predictedImpact: '2.5 万两在途，每季半数抵达张家口',
+      predictedImpact: '2.5 万两在途，下一季抵达张家口',
       disabled: hq < 25_000,
       disabledReason: '总号库银不足 25,000 两',
     },
@@ -108,6 +108,21 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
   }
 
   options.push(
+    {
+      id: 'cipher_basic', label: '更换基础密押（500 两）',
+      effects: { silver: { headquarters: -500 }, cipherChange: 'basic' },
+      predictedImpact: '安全期重置为 12 个月', disabled: hq < 500,
+    },
+    {
+      id: 'cipher_standard', label: '更换标准密押（1,000 两）',
+      effects: { silver: { headquarters: -1000 }, cipherChange: 'standard' },
+      predictedImpact: '安全期重置为 9 个月', disabled: hq < 1000,
+    },
+    {
+      id: 'cipher_advanced', label: '更换高级密押（2,000 两）',
+      effects: { silver: { headquarters: -2000 }, cipherChange: 'advanced' },
+      predictedImpact: '安全期重置为 6 个月', disabled: hq < 2000,
+    },
     {
       id: 'raise_limit',
       label: `放款上限提至 ${Math.round(currentLimit * 1.5).toLocaleString()} 两（进取）`,
@@ -224,7 +239,7 @@ function generateOpportunity(_state: GameState): QuarterlyDecision | null {
         {
           id: 'accept_deposit',
           label: '接受条件（存款利率+0.5%、存银+15万两）',
-          effects: { silver: { headquarters: 150_000 }, reputation: 6 },
+          effects: { externalDeposits: 150_000, reputation: 6 },
           predictedImpact: '存银大增，可放款空间扩大，但利息支出也增加',
         },
         {
@@ -411,7 +426,7 @@ function generateSeasonEvent(state: GameState): QuarterlyDecision | null {
       title: '年关结算',
       description: '腊月将至，各家商号开始年终结账。本号也需要准备充足库银应对集中兑付。',
       options: [
-        { label: '收缩放款，集结库银（召回 30,000 两放款）', effects: { silver: { headquarters: 30_000 }, reputation: 3 }, predictedImpact: '年关从容应对，客户安心过年' },
+        { label: '收缩放款，整备年关兑付', effects: { reputation: 3 }, predictedImpact: '信誉 +3，收紧下季放款上限' },
         { label: '照常经营，不必过度紧张', effects: {}, predictedImpact: '若兑付量超预期，可能库银紧张' },
       ],
     },

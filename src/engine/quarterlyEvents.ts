@@ -6,6 +6,7 @@
 // ============================================================
 
 import type { GameState, GameEvent } from '../types';
+import { checkEventCondition } from './events';
 import { pickRandom, chance } from '../utils/random';
 import { RECRUITABLE_POOL, generateApprentice } from '../data/staff';
 
@@ -29,7 +30,7 @@ export function shouldTriggerQuarterlyEvent(state: GameState): boolean {
 /**
  * 生成季度突发事件
  */
-export function generateQuarterlyEvent(state: GameState): GameEvent {
+export function generateQuarterlyEvent(state: GameState): GameEvent | null {
   const pool: GameEvent[] = [
     ...generateMarketEvents(state),
     ...generateRouteEvents(state),
@@ -39,7 +40,8 @@ export function generateQuarterlyEvent(state: GameState): GameEvent {
     ...generateCrisisRecoveryEvents(state),
   ];
 
-  return pickRandom(pool);
+  const eligible = pool.filter(event => checkEventCondition(state, event.condition));
+  return eligible.length ? pickRandom(eligible) : null;
 }
 
 // ================================================================
@@ -187,7 +189,7 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
           id: 'send_silver',
           text: '紧急调拨白银三万两支援张家口',
           effects: {
-            silver: { headquarters: -30_000, inTransit: 3_000 },
+            silver: { headquarters: -30_000, zhangjiakou: 27_000 },
             connections: { merchantGuild: 9 },
           },
           outcomeDescription:
@@ -217,7 +219,7 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
           id: 'accept_verified',
           text: '接下！但要求先验银、后出票',
           effects: {
-            silver: { headquarters: 8_000, inTransit: 80_000 },
+            silver: { headquarters: 8_000 },
             reputation: 9,
             connections: { merchantGuild: 6 },
           },
@@ -416,7 +418,7 @@ function generateOpportunityEvents(_state: GameState): GameEvent[] {
           id: 'accept_secret',
           text: '接！不问来路，只认银票',
           effects: {
-            silver: { headquarters: 12_000, inTransit: 150_000 },
+            silver: { headquarters: 12_000 },
             reputation: -3,
             connections: { government: 15 },
           },
@@ -551,6 +553,7 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
       options: [
         {
           id: 'host_banquet',
+          _crisisAction: 'banquet',
           text: '大摆宴席——5,000 两只为挽回名声',
           effects: {
             silver: { headquarters: -5_000 },
@@ -579,12 +582,13 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
       options: [
         {
           id: 'accept_bailout',
-          text: '恳请东家注资——八十万两雪中送炭',
+          _crisisAction: 'ownerBailout',
+          text: '恳请东家注资——八万两雪中送炭',
           effects: {
             silver: { headquarters: 80_000 },
             connections: { owner: -20 },
           },
-          outcomeDescription: '东家沉默良久，终于点头。八十万两入库，号中上下松了一口气。但你知道——这份人情，不是银子能还得清的。',
+          outcomeDescription: '东家沉默良久，终于点头。八万两入库，号中上下松了一口气。但你知道——这份人情，不是银子能还得清的。',
         },
         {
           id: 'decline_bailout',
@@ -625,7 +629,7 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
 
   // 4) 商帮联合担保（信誉<40 且商帮好感≥50 时可用，冷却 8 季）
   if (rep < 40 && state.resources.connections.merchantGuild >= 50
-      && currentSeason - state.lastBanquetSeason >= 8) {
+      && currentSeason - state.lastGuaranteeSeason >= 8) {
     events.push({
       id: 'crisis_guild_guarantee',
       type: 'crisis',
@@ -634,6 +638,7 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
       options: [
         {
           id: 'request_guarantee',
+          _crisisAction: 'guarantee',
           text: '动用所有人情——请三家商号联保',
           effects: {
             connections: { merchantGuild: -30 },

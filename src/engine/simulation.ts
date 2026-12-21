@@ -9,11 +9,13 @@
 // 5. 信誉自然变动
 // ============================================================
 
-import type { GameState } from '../types';
+import type { GameState, CashAccount } from '../types';
 import type { SeasonIncome } from './resources';
 import { BASE_REMITTANCE_VOLUME, getReputationMultiplier, MONTHLY_SALARY, IN_TRANSIT_ARRIVAL_RATE, DEPOSIT_GROWTH_RATE, DEPOSIT_DECLINE_RATE } from '../data/constants';
 import { random, randomVariance, clamp } from '../utils/random';
 import { calcSeasonalReputationChange } from './reputation';
+import { refreshTotalSilver } from './gameState';
+import { recordCash } from './ledger';
 
 // ---- 主营：汇兑业务 ----
 
@@ -64,7 +66,11 @@ function calcBranchRemittanceVolume(
   const hasStarClerk = stationedClerks.some(s => s.ability > 80 && s.loyalty > 70);
   const starBonus = hasStarClerk ? 1.08 : 1.0;
 
-  const volume = baseVolume * reputationMultiplier * staffModifier * statusModifier * tierModifier * starBonus;
+  const expansion = state.annualDirective === 'expand' ? 1.15 : 1;
+  const seasonFactor = [1.05, .9, 1.25, 1.1][state.date.season - 1];
+  const fee = branchId === 'hankou' ? state.pricing.hankouFee : state.pricing.zhangjiakouFee;
+  const feeDemand = Math.max(.2, Math.min(1.5, 3 / Math.max(fee, 1.5)));
+  const volume = baseVolume * reputationMultiplier * staffModifier * statusModifier * tierModifier * starBonus * expansion * seasonFactor * feeDemand;
   return Math.round(randomVariance(volume, 0.15));
 }
 
@@ -190,10 +196,11 @@ export function simulateSeason(state: GameState): SimulationResult {
   const loanInterest = calcLoanInterest(state);
 
   // 4. 运营支出
-  const otherExpenses = calcOperatingExpenses(state);
+  const baseExpenses = calcOperatingExpenses(state);
+  const otherExpenses = Math.round(baseExpenses * (state.annualDirective === 'expand' ? 1.2 : state.annualDirective === 'consolidate' ? .9 : 1)) - (state.emergencyLoan > 0 ? 3000 : 0);
 
   // 5. 在途银变动（基于汇兑业务量，10% 在途中）
-  const newInTransit = Math.round((hankouVolume + zhangjiakouVolume) * 0.10);
+  const newInTransit = 0;
 
   const income: SeasonIncome = {
     remittanceIncome,
@@ -223,173 +230,102 @@ export function simulateSeason(state: GameState): SimulationResult {
  * 返回新的 GameState（不修改原对象）
  * @param fundTransfers 本季的定向调拨列表（从 inTransit 中向目标送达，优先于通用到账）
  */
-export function applySimulation(
-  state: GameState,
-  result: SimulationResult,
-  fundTransfers?: { target: 'headquarters' | 'hankou' | 'zhangjiakou'; amount: number }[]
-): GameState {
-  const next = { ...state };
-
-  // 更新分号业务量
-  next.branches = {
-    hankou: {
-      ...state.branches.hankou,
-      businessVolume: result.hankouVolume,
+export function applySimulation(state: GameState, result: SimulationResult): GameState {
+  const { income } = result;
+  let next: GameState = {
+    ...state,
+    branches: {
+      hankou: { ...state.branches.hankou, businessVolume: result.hankouVolume },
+      zhangjiakou: { ...state.branches.zhangjiakou, businessVolume: result.zhangjiakouVolume },
     },
-    zhangjiakou: {
-      ...state.branches.zhangjiakou,
-      businessVolume: result.zhangjiakouVolume,
-    },
+    resources: { ...state.resources, silver: { ...state.resources.silver } },
   };
-
-  // 更新银两（应用年度规划方向调整）
-  next.resources = { ...state.resources };
-  let directiveExpenseMod = 0;
-  if (state.annualDirective === 'expand') {
-    directiveExpenseMod = Math.round(result.income.otherExpenses * 0.20);
-  } else if (state.annualDirective === 'consolidate') {
-    directiveExpenseMod = Math.round(Math.abs(result.income.otherExpenses) * 0.10);
+  const silver = next.resources.silver;
+  const totalIncome = income.remittanceIncome + income.loanInterest;
+  // 使用整两分配，尾差留在总号。亏损由可用现银支付，不生成负库银。
+  silver.hankou += Math.round(totalIncome * .35);
+  silver.zhangjiakou += Math.round(totalIncome * .30);
+  silver.headquarters += totalIncome - Math.round(totalIncome * .35) - Math.round(totalIncome * .30);
+  let remaining = -income.depositExpense - income.otherExpenses;
+  const accounts: Exclude<CashAccount, 'inTransit'>[] = ['headquarters', 'hankou', 'zhangjiakou'];
+  for (const account of accounts) {
+    const paid = Math.min(remaining, silver[account]);
+    silver[account] -= paid;
+    remaining -= paid;
   }
-  const directiveRepBonus = state.annualDirective === 'reputation' ? 2 : 0;
+  const incurredDebt = remaining;
+  next.operatingDebt += incurredDebt;
+  if (incurredDebt > 0) next.riskThisQuarter = true;
+  next = recordCash(state, refreshTotalSilver(next), 'operations', '季度汇费、利息与运营支出', income.netIncome);
+  if (state.operatingDebt > 0) {
+    const paid = Math.min(state.operatingDebt, next.resources.silver.headquarters);
+    const before = next;
+    next = refreshTotalSilver({ ...next, operatingDebt: next.operatingDebt - paid,
+      resources: { ...next.resources, silver: { ...next.resources.silver, headquarters: next.resources.silver.headquarters - paid } } });
+    next = recordCash(before, next, 'capital', '偿还运营欠款', 0);
+  }
 
-  next.resources.silver = {
-    ...state.resources.silver,
-    headquarters: state.resources.silver.headquarters + result.income.netIncome * 0.35,
-    hankou: state.resources.silver.hankou + result.income.netIncome * 0.35,
-    zhangjiakou: state.resources.silver.zhangjiakou + result.income.netIncome * 0.30,
-    inTransit: state.resources.silver.inTransit + result.newInTransit,
-    externalDeposits: state.resources.silver.externalDeposits,
-    totalSilver: 0, // 后续刷新
-  };
-  // 在途银到账（优先处理定向调拨，剩余通用半衰期到账）
-  let remainingInTransit = next.resources.silver.inTransit;
-  // 1) 定向调拨优先送达
-  if (fundTransfers && fundTransfers.length > 0) {
-    for (const ft of fundTransfers) {
-      const deliverable = Math.min(ft.amount, remainingInTransit);
-      if (deliverable > 0) {
-        next.resources.silver[ft.target] += deliverable;
-        remainingInTransit -= deliverable;
-      }
+  // 定向调拨于下一季抵达，旧档中未分配的在途银继续按旧规则到账。
+  const beforeTransfer = next;
+  const transfers = next.transferOrders.map(order => ({ ...order }));
+  const transit = { ...next.resources.silver };
+  for (const order of transfers) {
+    if (order.status === 'pending' && order.arrivalQuarter <= state.completedQuarters + 1) {
+      const available = Math.min(transit.inTransit, order.amount);
+      transit.inTransit -= available;
+      transit[order.target] += available;
+      order.status = 'arrived';
     }
   }
-  // 2) 剩余在途银通用到账（半衰期）
-  const generalArrival = Math.round(remainingInTransit * IN_TRANSIT_ARRIVAL_RATE);
-  if (generalArrival > 0) {
-    remainingInTransit -= generalArrival;
-    next.resources.silver.headquarters += Math.round(generalArrival * 0.35);
-    next.resources.silver.hankou += Math.round(generalArrival * 0.35);
-    next.resources.silver.zhangjiakou += Math.round(generalArrival * 0.30);
-  }
-  next.resources.silver.inTransit = remainingInTransit;
-  // 确保非负
-  for (const key of ['headquarters', 'hankou', 'zhangjiakou', 'inTransit'] as const) {
-    if (next.resources.silver[key] < 0) next.resources.silver[key] = 0;
-  }
-  next.resources.silver.totalSilver =
-    next.resources.silver.headquarters +
-    next.resources.silver.hankou +
-    next.resources.silver.zhangjiakou +
-    next.resources.silver.inTransit;
+  const reserved = transfers.filter(o => o.status === 'pending').reduce((sum, o) => sum + o.amount, 0);
+  const generalArrival = Math.round(Math.max(0, transit.inTransit - reserved) * IN_TRANSIT_ARRIVAL_RATE);
+  transit.inTransit -= generalArrival;
+  transit.hankou += Math.round(generalArrival * .35);
+  transit.zhangjiakou += Math.round(generalArrival * .30);
+  transit.headquarters += generalArrival - Math.round(generalArrival * .35) - Math.round(generalArrival * .30);
+  next = recordCash(beforeTransfer, refreshTotalSilver({ ...next, transferOrders: transfers, resources: { ...next.resources, silver: transit } }), 'transfer', '在途银抵达', 0);
 
-  // 年度规划效果：调整业务量与支出
-  if (state.annualDirective === 'expand') {
-    next.branches.hankou.businessVolume = Math.round(next.branches.hankou.businessVolume * 1.15);
-    next.branches.zhangjiakou.businessVolume = Math.round(next.branches.zhangjiakou.businessVolume * 1.15);
-    next.resources.silver.headquarters = Math.max(0, next.resources.silver.headquarters + directiveExpenseMod); // 额外的扩张成本
-  } else if (state.annualDirective === 'consolidate') {
-    next.resources.silver.headquarters = Math.max(0, next.resources.silver.headquarters + directiveExpenseMod); // 节约的成本
-  }
-  next.resources.silver.totalSilver =
-    next.resources.silver.headquarters + next.resources.silver.hankou +
-    next.resources.silver.zhangjiakou + next.resources.silver.inTransit;
-
-  // 更新信誉
-  const reputationChange = result.reputationChange + directiveRepBonus;
-  next.resources.reputation = clamp(
-    state.resources.reputation + reputationChange,
-    0,
-    100
-  );
-
-  // 外部存款变动（基于信誉变化方向）
-  if (reputationChange > 0) {
-    next.resources.silver.externalDeposits = Math.round(
-      state.resources.silver.externalDeposits * (1 + DEPOSIT_GROWTH_RATE)
-    );
-  } else if (reputationChange < 0) {
-    next.resources.silver.externalDeposits = Math.round(
-      state.resources.silver.externalDeposits * (1 - DEPOSIT_DECLINE_RATE)
-    );
-  }
-  next.resources.silver.externalDeposits = Math.max(10_000, next.resources.silver.externalDeposits);
-
-  // 密押使用月数 +3（一季）
-  next.cipher = {
-    ...state.cipher,
-    monthsUsed: state.cipher.monthsUsed + 3,
-  };
-
-  // 学徒季度成长：每季受训 +3 月，满 36 月自动出师
-  next.staff = state.staff.map(s => {
-    const trained = s.monthsTrained + 3;
-    if (s.role === 'apprentice' && trained >= 36) {
-      const newAbility = Math.round(s.talent * 0.9 + Math.floor(random() * 16) - 5);
-      return {
-        ...s,
-        role: 'clerk' as const,
-        monthsTrained: trained,
-        ability: Math.max(10, Math.min(100, newAbility)),
-      };
+  const reputationChange = result.reputationChange + (state.annualDirective === 'reputation' ? 2 : 0) - (incurredDebt > 0 ? 5 : 0);
+  next.resources = { ...next.resources, reputation: clamp(next.resources.reputation + reputationChange, 0, 100) };
+  next.resources.silver = { ...next.resources.silver, externalDeposits: Math.max(10000, Math.round(state.resources.silver.externalDeposits *
+    (reputationChange > 0 ? 1 + DEPOSIT_GROWTH_RATE : reputationChange < 0 ? 1 - DEPOSIT_DECLINE_RATE : 1))) };
+  next.cipher = { ...state.cipher, monthsUsed: state.cipher.monthsUsed + 3 };
+  const graduates: number[] = [];
+  next.staff = state.staff.map(staff => {
+    const trained = staff.monthsTrained + 3;
+    if (staff.role === 'apprentice' && trained >= 36) {
+      graduates.push(staff.id);
+      const ability = clamp(Math.round(staff.talent * .9 + Math.floor(random() * 16) - 5), 10, 100);
+      return { ...staff, role: 'clerk', monthsTrained: trained, ability };
     }
-    return { ...s, monthsTrained: trained };
+    return { ...staff, monthsTrained: trained };
   });
-
-  // 伙友忠诚危机：任一 clerk loyalty < 30，每季 10% 概率携款潜逃
-  const disloyalClerks = next.staff.filter(
-    s => s.role === 'clerk' && s.loyalty < 30 && s.stationedAt !== null
-  );
-  for (const traitor of disloyalClerks) {
-    if (random() < 0.10) {
-      const branchKey = traitor.stationedAt as 'headquarters' | 'hankou' | 'zhangjiakou' | 'inTransit';
-      if (next.resources.silver[branchKey] !== undefined) {
-        const stolen = Math.round(next.resources.silver[branchKey] * 0.15);
-        next.resources.silver = {
-          ...next.resources.silver,
-          [branchKey]: Math.max(0, next.resources.silver[branchKey] - stolen),
-        };
-        next.resources.silver.totalSilver = Math.max(0, next.resources.silver.totalSilver - stolen);
-      }
-      next.staff = next.staff.filter(s => s.id !== traitor.id);
-      next.logs = [
-        `⛔ 「${traitor.name}」携款潜逃！${traitor.stationedAt === 'headquarters' ? '总号' : traitor.stationedAt === 'hankou' ? '汉口分号' : '张家口分号'}库银失窃！`,
-        ...next.logs,
-      ].slice(0, 50);
-      break; // 每季最多一人潜逃
-    }
+  for (const traitor of next.staff.filter(s => s.role === 'clerk' && s.loyalty < 30 && s.stationedAt !== null)) {
+    if (random() >= .1) continue;
+    const account = traitor.stationedAt!;
+    const stolen = Math.round(next.resources.silver[account] * .15);
+    const before = next;
+    next = refreshTotalSilver({ ...next, riskThisQuarter: true, staff: next.staff.filter(s => s.id !== traitor.id),
+      resources: { ...next.resources, silver: { ...next.resources.silver, [account]: next.resources.silver[account] - stolen } },
+      logs: ['「' + traitor.name + '」携款潜逃，损失 ' + stolen + ' 两。', ...next.logs].slice(0, 50) });
+    next = recordCash(before, next, 'event', '伙友潜逃', -stolen);
+    break;
   }
-
-  // 更新时间
-  next.date = { ...state.date };
-  next.date.day += 90; // 跳过一季
-  while (next.date.day > 90) {
-    next.date.day -= 90;
-    next.date.season = (next.date.season % 4 + 1) as typeof state.date.season;
-    if (next.date.season === 1) {
-      next.date.year += 1;
-    }
-  }
-
-  // 添加日志
-  const netStr = result.income.netIncome >= 0
-    ? `盈 ${result.income.netIncome} 两`
-    : `亏 ${Math.abs(result.income.netIncome)} 两`;
+  const periodEntries = next.financialEntries.filter(e => e.year === state.date.year && e.season === state.date.season);
+  const cashChange = periodEntries.reduce((sum, e) => sum + e.cashChange, 0);
+  next.quarterlyRecords = [...next.quarterlyRecords, {
+    year: state.date.year, season: state.date.season, beginning: next.resources.silver.totalSilver - cashChange,
+    ending: next.resources.silver.totalSilver, hankouVolume: result.hankouVolume, zhangjiakouVolume: result.zhangjiakouVolume,
+    hankouRevenue: result.hankouRemittance, zhangjiakouRevenue: result.zhangjiakouRemittance, loanInterest: income.loanInterest,
+    depositExpense: income.depositExpense, operatingExpense: income.otherExpenses,
+    netIncome: periodEntries.reduce((sum, e) => sum + e.profit, 0), risk: next.riskThisQuarter, graduates,
+  }];
+  next.riskThisQuarter = false;
+  next.date = { year: state.date.year + (state.date.season === 4 ? 1 : 0), season: (state.date.season % 4 + 1) as GameState['date']['season'], day: 1 };
+  const netStr = income.netIncome >= 0 ? '盈 ' + income.netIncome : '亏 ' + Math.abs(income.netIncome);
   next.logs = [
-    `${state.date.year}年${['', '春', '夏', '秋', '冬'][state.date.season]}季终——汇兑 ${(result.hankouVolume + result.zhangjiakouVolume).toLocaleString()} 两，${netStr}`,
+    state.date.year + '年' + ['', '春', '夏', '秋', '冬'][state.date.season] + '季终——汇兑 ' + (result.hankouVolume + result.zhangjiakouVolume).toLocaleString() + ' 两，' + netStr + ' 两',
     ...next.logs,
   ].slice(0, 50);
-
-  next.branches.hankou.silver = next.resources.silver.hankou;
-  next.branches.zhangjiakou.silver = next.resources.silver.zhangjiakou;
-  return next;
+  return refreshTotalSilver(next);
 }

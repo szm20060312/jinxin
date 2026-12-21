@@ -9,6 +9,7 @@ import { applySimulation, simulateSeason } from './simulation';
 import { checkAchievements } from './achievements';
 import { generateApprentice, RECRUITABLE_POOL } from '../data/staff';
 import { clamp, withRandom } from '../utils/random';
+import { acceptOfficial, recordCash, operatingDate, reservedHeadquarters, settleOfficial } from './ledger';
 
 export type GameCommand =
   | { type: 'prepare' }
@@ -42,6 +43,7 @@ export function applyEffects(state: GameState, effects: EventEffects): GameState
     silver[key] += effects.silver?.[key] ?? 0;
     requireCondition(Number.isFinite(silver[key]) && silver[key] >= 0, '库银不足，无法支付本次支出。');
   }
+  silver.externalDeposits = Math.max(0, silver.externalDeposits + (effects.externalDeposits ?? 0));
   const connections = { ...state.resources.connections };
   for (const key of ['government', 'merchantGuild', 'owner'] as const) {
     connections[key] = clamp(connections[key] + (effects.connections?.[key] ?? 0), 0, 100);
@@ -95,13 +97,15 @@ function priceOption(state: GameState, option: DecisionOption): GameState {
   const pricing = { ...state.pricing };
   if (['aggressive', 'attract', 'volume', 'give_discount'].includes(option.id)) {
     const raise = option.id === 'aggressive';
-    pricing.hankouFee = Math.max(1.5, Math.round((pricing.hankouFee + (raise ? 1 : -1)) * 10) / 10);
-    pricing.zhangjiakouFee = Math.max(2, Math.round((pricing.zhangjiakouFee + (raise ? 1 : -1)) * 10) / 10);
+    pricing.hankouFee = clamp(Math.round((pricing.hankouFee + (raise ? 1 : -1)) * 10) / 10, 1.5, 6);
+    pricing.zhangjiakouFee = clamp(Math.round((pricing.zhangjiakouFee + (raise ? 1 : -1)) * 10) / 10, 2, 7);
   }
   if (['aggressive', 'attract', 'volume', 'accept_deposit'].includes(option.id)) {
     const raise = option.id === 'attract' || option.id === 'accept_deposit';
-    pricing.depositRate = Math.max(.8, Math.round((pricing.depositRate + (raise ? .5 : -.5)) * 10) / 10);
+    pricing.depositRate = clamp(Math.round((pricing.depositRate + (raise ? .5 : -.5)) * 10) / 10, .8, 4);
   }
+  if (option.id === 'open_route') pricing.zhangjiakouFee = Math.min(7, Math.round((pricing.zhangjiakouFee + .3) * 10) / 10);
+  if (option.id === 'match_price') pricing.hankouFee = 1.8;
   if (option.id === 'raise_limit') pricing.loanLimit = Math.round(pricing.loanLimit * 1.5);
   if (option.id === 'lower_limit') pricing.loanLimit = Math.max(10000, Math.round(pricing.loanLimit * .6));
   return { ...state, pricing };
@@ -128,7 +132,24 @@ export function previewQuarter(state: GameState): GameState {
   }
   applyEffects(state, { silver: costs });
   for (const o of options) {
+    const before = next;
     next = priceOption(applyEffects(next, o.effects), o);
+    next = recordCash(before, next, o._fundTransfer ? 'transfer' : 'decision', o.label, o._fundTransfer ? 0 : undefined);
+    if (o._fundTransfer) {
+      const source = (['headquarters', 'hankou', 'zhangjiakou'] as const).find(account => (o.effects.silver?.[account] ?? 0) < 0);
+      requireCondition(source, '调拨缺少来源。');
+      next = { ...next, transferOrders: [...next.transferOrders, {
+        id: state.gameId + '-' + state.completedQuarters + '-' + o.id, source,
+        target: o._fundTransfer.target, amount: o._fundTransfer.amount,
+        departureQuarter: state.completedQuarters, arrivalQuarter: state.completedQuarters + 1, status: 'pending',
+      }] };
+    }
+    if (o.id === 'inspect') {
+      const branchId = next.branches.hankou.managerLoyalty <= next.branches.zhangjiakou.managerLoyalty ? 'hankou' : 'zhangjiakou';
+      const branch = next.branches[branchId];
+      next = addLog({ ...next, branches: { ...next.branches, [branchId]: { ...branch, managerLoyalty: Math.min(100, branch.managerLoyalty + 5) } } },
+        '巡查' + branch.name + '：掌柜忠诚 +5，当前经营状态 ' + branch.status);
+    }
     if (o._staffDispatch) {
       const { staffId, targetStation } = o._staffDispatch;
       requireCondition(next.staff.some(s => s.id === staffId), '该伙友已离号。');
@@ -143,8 +164,8 @@ function settleQuarter(state: GameState): GameState {
   effective = failure(effective);
   if (effective.phase === 'game_over') return effective;
   const options = selectedOptions(state);
-  const transfers = options.flatMap(o => o._fundTransfer ? [o._fundTransfer] : []);
-  const next = applySimulation(effective, simulateSeason(effective), transfers);
+  effective = settleOfficial(effective);
+  const next = applySimulation(effective, simulateSeason(effective));
   let result: GameState = {
     ...next, completedQuarters: state.completedQuarters + 1,
     morningBriefs: [], recruitmentCandidate: null, pendingDecisions: [], selections: {},
@@ -173,6 +194,11 @@ function resolveEvent(state: GameState, eventId: string, optionId: string): Game
   const option = event.options.find(o => o.id === optionId);
   requireCondition(option, '该事件选项不存在。');
   let next = applyEffects(state, option.effects);
+  const capital = option._crisisAction === 'ownerBailout' || option._crisisAction === 'loanShark';
+  next = recordCash(state, next, capital ? 'capital' : 'event', event.title + ' · ' + option.text, capital ? 0 : undefined, operatingDate(state));
+  if (event.id === 'story_official_silver' && ['accept','split'].includes(option.id)) next = acceptOfficial(next, option.id === 'split');
+  if (option._crisisAction === 'loanShark') next.emergencyLoan += 50000;
+  if (event.type === 'crisis') next.riskThisQuarter = true;
   if (option._addApprentice) next = { ...next, staff: [...next.staff, nextCandidate(next)] };
   if (option._hireStaff && !next.staff.some(s => s.id === option._hireStaff?.id)) {
     next = { ...next, staff: [...next.staff, option._hireStaff] };
@@ -184,6 +210,7 @@ function resolveEvent(state: GameState, eventId: string, optionId: string): Game
   if (event.type === 'story') next = markEventTriggered(next, event);
   next = addLog(next, '【' + event.title + '】' + option.outcomeDescription);
   next = failure({ ...next, eventQueue: [], phase: state.eventReturn });
+  if (next.phase === 'annual' && next.annualLedger) next = { ...next, annualLedger: generateAnnualLedger({ ...next, date: { year: next.annualLedger.year, season: 4, day: 90 } }) };
   return prepare(next);
 }
 
@@ -196,7 +223,11 @@ function annualCommand(state: GameState, command: GameCommand): GameState {
       requireCondition(state.annualStep === 1 && ledger.discrepancies[command.index], '该账目不能处理。');
       const key = String(command.index);
       requireCondition(!state.auditResults[key], '此差异已处理。');
-      if (command.investigate) next = applyEffects(next, { silver: { headquarters: -1500 } });
+      if (command.investigate) {
+        next = recordCash(state, applyEffects(next, { silver: { headquarters: -1500 } }), 'audit', '年终查账', -1500, operatingDate(state));
+        const profit = ledger.totalProfit - 1500;
+        next.annualLedger = { ...ledger, totalProfit: profit, totalLoss: Math.max(0, -profit), expenses: (ledger.expenses ?? 0) + 1500, cashChange: (ledger.cashChange ?? 0) - 1500 };
+      }
       const discrepancy = ledger.discrepancies[command.index];
       return addLog({ ...next, auditResults: { ...next.auditResults, [key]: command.investigate ? 'investigated' : 'accepted' } },
         '年终查账：' + (command.investigate ? discrepancy.actualReason ?? discrepancy.explanation : discrepancy.explanation));
@@ -206,9 +237,9 @@ function annualCommand(state: GameState, command: GameCommand): GameState {
       return { ...state, annualStep: 2 };
     case 'dividend': {
       requireCondition(state.annualStep === 2, '本年分红已经处理。');
-      const plan = calcDividendOptions(ledger, state.resources.silver.headquarters).find(p => p.id === command.planId);
+      const plan = calcDividendOptions(ledger, reservedHeadquarters(state)).find(p => p.id === command.planId);
       requireCondition(plan, '请选择有效的分红方案。');
-      next = applyEffects(state, plan.effects);
+      next = recordCash(state, applyEffects(state, plan.effects), 'dividend', '年终分红', 0, operatingDate(state));
       return addLog({ ...next, annualStep: 3 }, ledger.year + '年分红：' + plan.name + '，东家 ' + plan.ownerAmount + ' 两，伙友 ' + plan.staffAmount + ' 两');
     }
     case 'staffChoice':
@@ -265,7 +296,7 @@ function execute(state: GameState, command: GameCommand): GameState {
       const candidate = availableRecruits(state).find(s => s.id === command.staffId);
       requireCondition(candidate, '该伙友已入号或本阶段不可招募。');
       const cost = candidate.role === 'clerk' ? 3000 : 500;
-      const next = applyEffects(state, { silver: { headquarters: -cost } });
+      const next = recordCash(state, applyEffects(state, { silver: { headquarters: -cost } }), 'recruit', '招聘 ' + candidate.name);
       return addLog({ ...next, staff: [...next.staff, candidate], recruitmentCandidate: candidate.id === state.recruitmentCandidate?.id ? nextCandidate({ ...next, staff: [...next.staff, candidate] }) : state.recruitmentCandidate }, '「' + candidate.name + '」加入本号。');
     }
     case 'end': {

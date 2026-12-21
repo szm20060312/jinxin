@@ -20,7 +20,7 @@ const ACHIEVEMENTS: Achievement[] = [
     id: 'first_profit',
     title: '🏆 初露锋芒',
     description: '首季实现盈利',
-    check: (s) => s.logs.some(log => log.includes('盈 ') && log.includes('季终')),
+    check: (s) => s.quarterlyRecords[0]?.netIncome > 0 && s.historyStartQuarter === 0,
     logMessage: '🏆 成就解锁：初露锋芒——首季实现盈利！号中上下士气大振。',
   },
   {
@@ -41,7 +41,7 @@ const ACHIEVEMENTS: Achievement[] = [
     id: 'first_graduate',
     title: '🏆 桃李满门',
     description: '首位学徒出师成为伙友',
-    check: (s) => s.staff.some(st => st.role === 'clerk' && st.monthsTrained >= 36 && st.monthsTrained < 40),
+    check: (s) => s.quarterlyRecords.some(r => r.graduates.length > 0),
     logMessage: '🏆 成就解锁：桃李满门——首位学徒学成出师，后继有人！',
   },
   {
@@ -56,10 +56,8 @@ const ACHIEVEMENTS: Achievement[] = [
     title: '🏆 三年无事',
     description: '连续 12 季无潜逃/危机',
     check: (s) => {
-      const recentLogs = s.logs.slice(0, 12);
-      return recentLogs.length >= 12 && !recentLogs.some(log =>
-        log.includes('潜逃') || log.includes('挤兑') || log.includes('查封') || log.includes('假票')
-      );
+      const quarters = s.quarterlyRecords.slice(-12);
+      return quarters.length === 12 && quarters.every(r => !r.risk);
     },
     logMessage: '🏆 成就解锁：三年无事——经营有方，平安即是最大的福气！',
   },
