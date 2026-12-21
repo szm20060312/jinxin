@@ -73,7 +73,7 @@ const STEPS: GuideStep[] = [
     subtitle: '选人、育人、留人',
     content: '伙友是票号的命脉。分两个层级：学徒与伙友（账房/跑街）。',
     bullets: [
-      '🎓 学徒——资质决定培养上限，受训 36 个月（9 年游戏时间）可出师',
+      '🎓 学徒——资质决定培养上限，受训 36 个月（3 年游戏时间）可出师',
       '💼 伙友——驻场分号可提升业务量，能力与忠诚同样重要',
       '⭐ 天赋——部分伙友拥有特殊天赋（铁算盘、人脉广、过目不忘等）',
       '📋 年终评定——续任加忠诚、调离轮换减忠诚、辞退影响全员士气',
@@ -87,8 +87,8 @@ const STEPS: GuideStep[] = [
     content: '信誉是票号的生命线。信誉归零则字号崩塌、游戏结束。库银耗尽亦无力回天。',
     bullets: [
       '💀 信誉 ≤ 0 → 晚节不保；库银 ≤ 0 → 惨淡收场',
-      '🥇 库银 ≥ 120 万两 且经营 ≥ 10 年 → 金玉满堂',
-      '🛡️ 坚持 25 年不倒 → 守成之主',
+      '🥇 库银 ≥ 120 万两 且经营 ≥ 7 年 → 金玉满堂',
+      '🛡️ 坚持 5 年不倒（可继续经营） → 守成之主',
       '🎭 信誉 ≥ 85（金字招牌）时可主动退隐 → 急流勇退',
       '🏁 随时可手动结束游戏，即时结算结局',
     ],
@@ -104,7 +104,7 @@ const STEPS: GuideStep[] = [
 // ---- 组件 ----
 
 export function NewPlayerGuide() {
-  const { state, dispatch } = useGameState();
+  const { state, execute } = useGameState();
   const { user } = useAuth();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
@@ -112,7 +112,7 @@ export function NewPlayerGuide() {
   // 进游戏时弹出一次，后续切换页面不再弹出
   useEffect(() => {
     if (!user) return;
-    if (state.phase === 'game_over') return;
+    if (state.phase === 'game_over' || state.guideCompleted) return;
 
     const timer = setTimeout(() => setVisible(true), 500);
     return () => clearTimeout(timer);
@@ -125,17 +125,17 @@ export function NewPlayerGuide() {
 
   const handleSkip = useCallback(() => {
     completeGuide();
-    dispatch({ type: 'ADD_LOG', message: '大掌柜跳过了新手教程。' });
-  }, [completeGuide, dispatch]);
+    execute({ type: 'guide', skipped: true });
+  }, [completeGuide, execute]);
 
   const handleNext = useCallback(() => {
     if (step < STEPS.length - 1) {
       setStep(step + 1);
     } else {
       completeGuide();
-      dispatch({ type: 'ADD_LOG', message: '大掌柜阅览完毕，正式上任。' });
+      execute({ type: 'guide', skipped: false });
     }
-  }, [step, completeGuide, dispatch]);
+  }, [step, completeGuide, execute]);
 
   const handlePrev = useCallback(() => {
     setStep(Math.max(0, step - 1));

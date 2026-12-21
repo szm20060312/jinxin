@@ -1,3 +1,4 @@
+import { random } from '../utils/random';
 // ============================================================
 // 统一事件引擎 —— 《晋·信》
 //
@@ -118,7 +119,7 @@ export function pickRandomEvents(state: GameState, count: number): GameEvent[] {
   if (available.length === 0) return [];
 
   // 洗牌取前 count 个
-  const shuffled = [...available].sort(() => Math.random() - 0.5);
+  const shuffled = [...available].sort(() => random() - 0.5);
   return shuffled.slice(0, Math.min(count, shuffled.length));
 }
 

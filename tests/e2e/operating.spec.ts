@@ -58,5 +58,8 @@ test('五年以后可以继续经营', async ({ page }) => {
     await page.waitForTimeout(250);
   }
   await advance.click();
+  const major = page.getByRole('heading', { name: '重大事件' });
+  await expect(page.locator('.app-main')).toContainText(/重大事件|年终合账/);
+  if (await major.isVisible()) await page.locator('.app-main .btn--lg:enabled').first().click();
   await expect(page.getByRole('heading', { name: /年终合账/ }).first()).toBeVisible({ timeout: 5000 });
 });

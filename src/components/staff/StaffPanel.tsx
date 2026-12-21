@@ -3,16 +3,17 @@
 // v2：新增招聘功能
 // ============================================================
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useGameState } from '../../hooks/useGameState';
 import { useNav } from '../layout/AppShell';
 import { useToast } from '../common/Toast';
-import { RECRUITABLE_POOL, generateApprentice } from '../../data/staff';
+import { availableRecruits } from '../../engine/commands';
+import type { Staff } from '../../types';
 
 type FilterType = 'all' | 'clerk' | 'apprentice';
 
 export function StaffPanel() {
-  const { state, dispatch } = useGameState();
+  const { state, execute } = useGameState();
   const { setView } = useNav();
   const { toast } = useToast();
   const [filter, setFilter] = useState<FilterType>('all');
@@ -26,34 +27,11 @@ export function StaffPanel() {
     s.stationedAt === 'headquarters' ? '总号' :
     s.stationedAt === 'hankou' ? '汉口' : '张家口';
 
-  // 计算可招募角色池（排除已在号人员，按年份筛选）
-  const recruitablePool = useMemo(() => {
-    return RECRUITABLE_POOL.filter(p => {
-      // 已入职不显示
-      if (state.staff.some(s => s.id === p.id)) return false;
-      // 年份筛选
-      if (p.id <= 104) return state.date.year >= 1810;
-      return state.date.year >= 1820;
-    });
-  }, [state.staff, state.date.year]);
-
-  const totalStaff = state.staff.length;
-  const nextId = useMemo(() => Math.max(0, ...state.staff.map(s => s.id)) + 1, [state.staff]);
-  const newApprentice = useMemo(() => generateApprentice(nextId, 'headquarters'), [nextId]);
-
-  const handleRecruit = (staff: typeof RECRUITABLE_POOL[number] | ReturnType<typeof generateApprentice>) => {
-    const cost = staff.role === 'clerk' ? 3000 : 500;
-    if (state.resources.silver.headquarters < cost) {
-      toast('库银不足，无法延揽', 'error');
-      return;
-    }
-    dispatch({ type: 'UPDATE_SILVER', payload: { headquarters: -cost } });
-    dispatch({ type: 'ADD_STAFF', staff });
-    dispatch({
-      type: 'ADD_LOG',
-      message: `「${staff.name}」加入本号（${staff.role === 'clerk' ? '伙友' : '学徒'}，${staff.talentBonus || '踏实肯干'}）。`,
-    });
-    toast(`「${staff.name}」正式入号！`, 'success');
+  const recruits = availableRecruits(state);
+  const recruitablePool = recruits.filter(p => p.id !== state.recruitmentCandidate?.id);
+  const newApprentice = recruits.find(p => p.id === state.recruitmentCandidate?.id);
+  const handleRecruit = (staff: Staff) => {
+    if (execute({ type: 'recruit', staffId: staff.id })) toast('「' + staff.name + '」正式入号！', 'success');
   };
 
   return (
@@ -87,7 +65,7 @@ export function StaffPanel() {
         <div style={{ flex: 1 }} />
         <button
           className={`btn btn--sm ${showRecruit ? 'btn--primary' : ''}`}
-          onClick={() => setShowRecruit(!showRecruit)}
+          disabled={state.phase !== 'morning'} onClick={() => setShowRecruit(!showRecruit)}
           style={{ fontWeight: 700 }}
         >
           {showRecruit ? '收起招聘' : '📢 招募伙友'} {recruitablePool.length > 0 && `(${recruitablePool.length + 1})`}
@@ -155,7 +133,7 @@ export function StaffPanel() {
             })}
 
             {/* 随机学徒 */}
-            {totalStaff < 12 && (
+            {newApprentice && (
               <div className="card" style={{
                 marginBottom: 0,
                 padding: '14px 16px',

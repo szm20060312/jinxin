@@ -148,8 +148,8 @@ export interface DividendPlan {
 /**
  * 计算三个预设分红方案
  */
-export function calcDividendOptions(ledger: AnnualLedger): DividendPlan[] {
-  const profit = Math.max(0, ledger.totalProfit);
+export function calcDividendOptions(ledger: AnnualLedger, available = Infinity): DividendPlan[] {
+  const profit = Math.max(0, Math.min(ledger.totalProfit, available));
 
   // 方案一：厚东家（东家70%、留存20%、伙友10%）
   const plan1: DividendPlan = {
@@ -165,7 +165,7 @@ export function calcDividendOptions(ledger: AnnualLedger): DividendPlan[] {
     effects: {
       connections: { owner: 10 },
       reputation: -1,
-      silver: { headquarters: Math.round(profit * 0.20) },
+      silver: { headquarters: -Math.round(profit * 0.70) - Math.round(profit * 0.10) },
     },
     directive: 'expand',
   };
@@ -184,7 +184,7 @@ export function calcDividendOptions(ledger: AnnualLedger): DividendPlan[] {
     effects: {
       connections: { owner: -2 },
       reputation: 2,
-      silver: { headquarters: Math.round(profit * 0.35) },
+      silver: { headquarters: -Math.round(profit * 0.50) - Math.round(profit * 0.15) },
     },
     directive: 'consolidate',
   };
@@ -203,7 +203,7 @@ export function calcDividendOptions(ledger: AnnualLedger): DividendPlan[] {
     effects: {
       connections: { owner: 3 },
       reputation: 1,
-      silver: { headquarters: Math.round(profit * DIVIDEND_RATIO_RESERVE) },
+      silver: { headquarters: -Math.round(profit * DIVIDEND_RATIO_OWNER) - Math.round(profit * DIVIDEND_RATIO_STAFF) },
     },
     directive: 'reputation',
   };

@@ -5,7 +5,7 @@
 import type { MorningBrief, GameState } from '../types';
 import { SEASON_NAMES } from '../data/constants';
 import { calcReserveRatio, getReserveHealth, getInTransitRisk } from './resources';
-import { pickRandom, pickNRandom } from '../utils/random';
+import { random, pickRandom, pickNRandom } from '../utils/random';
 
 // ---- 简报模板 ----
 
@@ -194,7 +194,7 @@ export function generateMorningBriefs(state: GameState): MorningBrief[] {
   if (silverTemplates.length > 0) {
     const silver = pickRandom(silverTemplates);
     briefs.push({
-      id: `brief_${++idCounter}_${Date.now()}_silver`,
+      id: `brief_${++idCounter}_${state.date.year}_${state.date.season}_silver`,
       category: silver.category,
       title: silver.title,
       description: `【${dateStr}】${silver.genDescription(state)}`,
@@ -204,13 +204,13 @@ export function generateMorningBriefs(state: GameState): MorningBrief[] {
   }
 
   // 2. 随机抽取 2~4 条其他简报
-  const count = 2 + Math.floor(Math.random() * 3); // 2~4
+  const count = 2 + Math.floor(random() * 3); // 2~4
   const selected = pickNRandom(otherTemplates, Math.min(count, otherTemplates.length));
 
   for (let i = 0; i < selected.length; i++) {
     const t = selected[i];
     briefs.push({
-      id: `brief_${++idCounter}_${Date.now()}_${i}`,
+      id: `brief_${++idCounter}_${state.date.year}_${state.date.season}_${i}`,
       category: t.category,
       title: t.title,
       description: `【${dateStr}】${t.genDescription(state)}`,

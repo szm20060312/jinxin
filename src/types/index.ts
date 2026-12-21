@@ -188,6 +188,19 @@ export interface LedgerDiscrepancy {
 
 // ---- 游戏状态根对象 ----
 export interface GameState {
+  gameId: string;
+  revision: number;
+  randomSeed: number;
+  completedQuarters: number;
+  selections: Record<string, string[]>;
+  eventReturn: 'morning' | 'quarterly' | 'annual';
+  annualStep: 1 | 2 | 3 | 4;
+  auditResults: Record<string, 'accepted' | 'investigated'>;
+  annualHistory: AnnualLedger[];
+  staffChoices: Record<number, 'keep' | 'transfer' | 'dismiss'>;
+  recruitmentCandidate: Staff | null;
+  guideCompleted: boolean;
+  lastGuaranteeSeason: number;
   date: GameDate;
   resources: Resources;
   branches: Record<BranchId, Branch>;

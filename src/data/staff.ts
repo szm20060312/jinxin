@@ -1,3 +1,4 @@
+import { random } from '../utils/random';
 // ============================================================
 // 伙友初始数据 —— 《晋·信》
 // ============================================================
@@ -259,18 +260,18 @@ const TALENT_POOL = Object.values(TALENTS);
 
 /** 生成一个随机学徒 */
 export function generateApprentice(id: number, station: Staff['stationedAt']): Staff {
-  const surname = SURNAMES[Math.floor(Math.random() * SURNAMES.length)];
-  const given = GIVEN_NAMES[Math.floor(Math.random() * GIVEN_NAMES.length)];
+  const surname = SURNAMES[Math.floor(random() * SURNAMES.length)];
+  const given = GIVEN_NAMES[Math.floor(random() * GIVEN_NAMES.length)];
 
   return {
     id,
     name: `${surname}${given}`,
     role: 'apprentice',
     monthsTrained: 0,
-    talent: 30 + Math.floor(Math.random() * 50),  // 30~80
-    loyalty: 40 + Math.floor(Math.random() * 40),  // 40~80
-    ability: 10 + Math.floor(Math.random() * 20),  // 10~30
-    talentBonus: TALENT_POOL[Math.floor(Math.random() * TALENT_POOL.length)],
+    talent: 30 + Math.floor(random() * 50),  // 30~80
+    loyalty: 40 + Math.floor(random() * 40),  // 40~80
+    ability: 10 + Math.floor(random() * 20),  // 10~30
+    talentBonus: TALENT_POOL[Math.floor(random() * TALENT_POOL.length)],
     stationedAt: station,
   };
 }

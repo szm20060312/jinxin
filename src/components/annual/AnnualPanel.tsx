@@ -4,13 +4,12 @@
 // 四步流程：对账 → 分红 → 人事评定 → 来年规划
 // ============================================================
 
-import { useMemo, useState, useCallback, useEffect } from 'react';
-import type { Staff } from '../../types';
+import { useMemo } from 'react';
+import type { GameState } from '../../types';
+import { eligibleEndings } from '../../engine/gameState';
 import { useGameState } from '../../hooks/useGameState';
-import { useToast } from '../common/Toast';
 import { calcDividendOptions, calcStaffPerformance, getBranchName, getRatingLabel, getRatingColor } from '../../engine/annual';
 import type { DividendPlan } from '../../engine/annual';
-import type { LedgerDiscrepancy } from '../../types';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -54,31 +53,12 @@ function StepIndicator({ current }: { current: Step }) {
 // ================================================================
 
 function StepAudit({ onNext }: { onNext: () => void }) {
-  const { state, dispatch } = useGameState();
+  const { state, execute } = useGameState();
   const ledger = state.annualLedger;
   if (!ledger) return null;
 
-  const [resolved, setResolved] = useState<Record<string, boolean>>({});
-
-  const handleInvestigate = (d: LedgerDiscrepancy) => {
-    // 查账消耗银两，揭示真相
-    dispatch({ type: 'UPDATE_SILVER', payload: { headquarters: -1500 } });
-    dispatch({
-      type: 'ADD_LOG',
-      message: `年终查账：${getBranchName(d.branchId)}账目差异${d.amount.toLocaleString()}两——${d.actualReason || d.explanation}`,
-    });
-    setResolved(prev => ({ ...prev, [d.branchId + d.amount]: true }));
-  };
-
-  const handleAccept = (d: LedgerDiscrepancy) => {
-    dispatch({
-      type: 'ADD_LOG',
-      message: `年终对账：采信${getBranchName(d.branchId)}掌柜解释（${d.explanation}）`,
-    });
-    setResolved(prev => ({ ...prev, [d.branchId + d.amount]: true }));
-  };
-
-  const allResolved = ledger.discrepancies.every(d => resolved[d.branchId + d.amount]);
+  const resolved = state.auditResults;
+  const allResolved = ledger.discrepancies.every((_, i) => resolved[String(i)]);
 
   return (
     <div>
@@ -123,8 +103,8 @@ function StepAudit({ onNext }: { onNext: () => void }) {
       {ledger.discrepancies.length > 0 && (
         <div style={{ marginBottom: 20 }}>
           <h3 style={{ marginBottom: 12 }}>⚠️ 账目差异</h3>
-          {ledger.discrepancies.map(d => {
-            const key = d.branchId + d.amount;
+          {ledger.discrepancies.map((d, i) => {
+            const key = String(i);
             const done = resolved[key];
             return (
               <div key={key} className="card" style={{
@@ -137,7 +117,7 @@ function StepAudit({ onNext }: { onNext: () => void }) {
                 </div>
                 <div className="card__body">
                   <p>掌柜解释：{d.explanation}</p>
-                  {done && d.actualReason && (
+                  {done === 'investigated' && d.actualReason && (
                     <p style={{ color: 'var(--color-warning)', marginTop: 4 }}>
                       {d.actualReason}
                     </p>
@@ -145,10 +125,10 @@ function StepAudit({ onNext }: { onNext: () => void }) {
                 </div>
                 {!done && (
                   <div className="card__actions">
-                    <button className="btn btn--sm" onClick={() => handleAccept(d)}>
+                    <button className="btn btn--sm" onClick={() => execute({ type: 'audit', index: i, investigate: false })}>
                       采信解释
                     </button>
-                    <button className="btn btn--sm" onClick={() => handleInvestigate(d)}>
+                    <button className="btn btn--sm" disabled={state.resources.silver.headquarters < 1500} onClick={() => execute({ type: 'audit', index: i, investigate: true })}>
                       🔍 亲自查账（1,500 两）
                     </button>
                   </div>
@@ -190,7 +170,7 @@ function StepDividend({ onNext }: { onNext: (plan: DividendPlan) => void }) {
   const ledger = state.annualLedger;
   if (!ledger) return null;
 
-  const plans = useMemo(() => calcDividendOptions(ledger), [ledger]);
+  const plans = useMemo(() => calcDividendOptions(ledger, state.resources.silver.headquarters), [ledger, state.resources.silver.headquarters]);
 
   return (
     <div>
@@ -236,23 +216,12 @@ function StepDividend({ onNext }: { onNext: (plan: DividendPlan) => void }) {
 // 步骤三：人事评定
 // ================================================================
 
-function StepStaff({ onNext }: { onNext: (decisions: Record<number, string>) => void }) {
-  const { state } = useGameState();
+function StepStaff({ onNext }: { onNext: () => void }) {
+  const { state, execute } = useGameState();
   const reviews = useMemo(() => calcStaffPerformance(state), [state]);
-  // 默认所有伙友「续任」
-  const [decisions, setDecisions] = useState<Record<number, string>>(() => {
-    const defaults: Record<number, string> = {};
-    for (const r of calcStaffPerformance(state)) {
-      defaults[r.staff.id] = 'keep';
-    }
-    return defaults;
-  });
-
-  const handleDecide = (staffId: number, action: string) => {
-    setDecisions(prev => ({ ...prev, [staffId]: action }));
-  };
-
-  const allDecided = reviews.every(r => decisions[r.staff.id]);
+  const decisions = state.staffChoices;
+  const handleDecide = (staffId: number, action: string) => execute({ type: 'staffChoice', staffId, choice: action as 'keep' | 'transfer' | 'dismiss' });
+  const allDecided = true;
 
   return (
     <div>
@@ -264,7 +233,7 @@ function StepStaff({ onNext }: { onNext: (decisions: Record<number, string>) => 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {reviews.map(r => {
           const s = r.staff;
-          const chosen = decisions[s.id];
+          const chosen = decisions[s.id] ?? 'keep';
           return (
             <div key={s.id} className="card" style={{
               marginBottom: 0,
@@ -314,7 +283,7 @@ function StepStaff({ onNext }: { onNext: (decisions: Record<number, string>) => 
       <div style={{ textAlign: 'center', marginTop: 24 }}>
         <button
           className="btn btn--primary"
-          onClick={() => onNext(decisions)}
+          onClick={onNext}
           disabled={!allDecided}
         >
           {allDecided ? '评定完毕，进入来年规划 →' : '请为每位伙友做出裁定'}
@@ -352,17 +321,13 @@ function StepPlan({ onFinish, onRetire }: { onFinish: (goal: string) => void; on
     },
   ];
 
-  // 急流勇退条件：信誉 ≥ 80、银两 ≥ 90万（高于初始 77 万）、经营 ≥ 10 年
-  const canRetire =
-    state.resources.reputation >= 80 &&
-    state.resources.silver.totalSilver >= 900_000 &&
-    state.date.year >= 1818;
+  const canRetire = eligibleEndings(state).includes('graceful_exit');
 
   return (
     <div>
       <div className="section-title"><h2>🎯 第四步：来年规划</h2></div>
       <p className="text-muted" style={{ marginBottom: 20, marginTop: -12 }}>
-        {state.date.year + 1}年即将开始，请大掌柜为新的一年选定方向。
+        {state.date.year}年即将开始，请大掌柜为新的一年选定方向。
       </p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -424,114 +389,14 @@ function StepPlan({ onFinish, onRetire }: { onFinish: (goal: string) => void; on
 // ================================================================
 
 export function AnnualPanel() {
-  const { state, dispatch } = useGameState();
-  const { toast } = useToast();
-  const [step, setStep] = useState<Step>(1);
-  // BUG-017 修复：防止快速双击导致重复提交 + 步骤切换时自动重置
-  const [isProcessing, setIsProcessing] = useState(false);
-  useEffect(() => { setIsProcessing(false); }, [step]);
-
+  const { state, execute } = useGameState();
+  const step = state.annualStep;
   const ledger = state.annualLedger;
-  if (!ledger) {
-    return (
-      <div className="empty-state">
-        <h3>无年度账目数据</h3>
-        <p className="text-muted">请先完成一年的经营。</p>
-      </div>
-    );
-  }
-
-  const handleDividend = useCallback((plan: DividendPlan) => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-    // 应用分红效果
-    dispatch({ type: 'UPDATE_SILVER', payload: plan.effects.silver });
-    dispatch({ type: 'UPDATE_CONNECTIONS', payload: plan.effects.connections });
-    dispatch({ type: 'UPDATE_REPUTATION', delta: plan.effects.reputation });
-    // 设置来年规划方向
-    dispatch({ type: 'SET_ANNUAL_DIRECTIVE', directive: plan.directive });
-    dispatch({
-      type: 'ADD_LOG',
-      message: `${ledger.year}年年终分红：${plan.name}——东家${plan.ownerAmount.toLocaleString()}两、留存${plan.reserveAmount.toLocaleString()}两、花红${plan.staffAmount.toLocaleString()}两。来年方略：${plan.directive === 'expand' ? '开疆拓土' : plan.directive === 'consolidate' ? '固本培元' : '信誉至上'}。`,
-    });
-    toast('分红方案已颁布', 'success');
-    setStep(3);
-  }, [dispatch, toast, ledger, isProcessing]);
-
-  const handleStaff = useCallback((decisions: Record<number, string>) => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-
-    const stationCycle: Record<string, string> = {
-      headquarters: 'hankou',
-      hankou: 'zhangjiakou',
-      zhangjiakou: 'headquarters',
-    };
-    const labels: Record<string, string> = { keep: '续任', transfer: '调离', dismiss: '辞退' };
-    const summaryParts: string[] = [];
-    let hasDismiss = false;
-
-    for (const [idStr, action] of Object.entries(decisions)) {
-      const id = Number(idStr);
-      const staff = state.staff.find(s => s.id === id);
-      const name = staff?.name || '?';
-      summaryParts.push(`${name}: ${labels[action]}`);
-
-      if (action === 'keep') {
-        dispatch({ type: 'UPDATE_STAFF', id, changes: { loyalty: Math.min(100, (staff?.loyalty || 50) + 5) } });
-      } else if (action === 'transfer' && staff) {
-        const from = staff.stationedAt || 'headquarters';
-        const newStation = (stationCycle[from] || 'headquarters') as Staff['stationedAt'];
-        dispatch({ type: 'UPDATE_STAFF', id, changes: { stationedAt: newStation, loyalty: Math.max(0, (staff.loyalty || 50) - 5) } });
-      } else if (action === 'dismiss') {
-        hasDismiss = true;
-        dispatch({ type: 'REMOVE_STAFF', id });
-      }
-    }
-
-    // 辞退一人，全员（不含已辞退者）loyalty-3、信誉-2
-    if (hasDismiss) {
-      const dismissedIds = new Set(
-        Object.entries(decisions)
-          .filter(([, action]) => action === 'dismiss')
-          .map(([idStr]) => Number(idStr))
-      );
-      state.staff.forEach(s => {
-        if (!dismissedIds.has(s.id)) {
-          dispatch({ type: 'UPDATE_STAFF', id: s.id, changes: { loyalty: Math.max(0, s.loyalty - 3) } });
-        }
-      });
-      dispatch({ type: 'UPDATE_REPUTATION', delta: -2 });
-      summaryParts.push('辞退之举，人心浮动');
-    }
-
-    dispatch({ type: 'ADD_LOG', message: `${ledger.year}年人事评定：${summaryParts.join('；')}` });
-    toast('人事评定已生效', 'success');
-    setStep(4);
-  }, [dispatch, toast, state.staff, ledger, isProcessing]);
-
-  const handleFinish = useCallback((goal: string) => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-    const goalLabels: Record<string, string> = {
-      expand: '开疆拓土',
-      consolidate: '固本培元',
-      reputation: '信誉至上',
-    };
-    dispatch({ type: 'ADD_LOG', message: `${state.date.year + 1}年来年规划：${goalLabels[goal] || goal}` });
-    toast(`来年方针已定：${goalLabels[goal] || goal}`, 'success');
-    dispatch({ type: 'SET_PHASE', phase: 'morning' });
-  }, [dispatch, toast, state.date.year, isProcessing]);
-
-  const handleRetire = useCallback(() => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-    dispatch({ type: 'SET_ENDING', endingType: 'graceful_exit' });
-    dispatch({ type: 'ADD_LOG', message: '急流勇退——功成名就，大掌柜挂印归乡，青史留名。' });
-    toast('急流勇退，善始善终', 'success');
-    dispatch({ type: 'SAVE_GAME' });
-    dispatch({ type: 'SET_PHASE', phase: 'game_over' });
-  }, [dispatch, toast, isProcessing]);
+  if (!ledger) return <p>无年度账目数据。</p>;
+  const handleDividend = (plan: DividendPlan) => execute({ type: 'dividend', planId: plan.id });
+  const handleStaff = () => execute({ type: 'finishStaff' });
+  const handleFinish = (goal: string) => execute({ type: 'plan', directive: goal as NonNullable<GameState['annualDirective']> });
+  const handleRetire = () => execute({ type: 'end', ending: 'graceful_exit' });
 
   return (
     <div className="phase-enter">
@@ -551,7 +416,7 @@ export function AnnualPanel() {
       <StepIndicator current={step} />
 
       {step === 1 && (
-        <StepAudit onNext={() => setStep(2)} />
+        <StepAudit onNext={() => execute({ type: 'finishAudit' })} />
       )}
       {step === 2 && (
         <StepDividend onNext={handleDividend} />

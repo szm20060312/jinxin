@@ -12,7 +12,7 @@
 import type { GameState } from '../types';
 import type { SeasonIncome } from './resources';
 import { BASE_REMITTANCE_VOLUME, getReputationMultiplier, MONTHLY_SALARY, IN_TRANSIT_ARRIVAL_RATE, DEPOSIT_GROWTH_RATE, DEPOSIT_DECLINE_RATE } from '../data/constants';
-import { randomVariance, clamp } from '../utils/random';
+import { random, randomVariance, clamp } from '../utils/random';
 import { calcSeasonalReputationChange } from './reputation';
 
 // ---- 主营：汇兑业务 ----
@@ -334,7 +334,7 @@ export function applySimulation(
   next.staff = state.staff.map(s => {
     const trained = s.monthsTrained + 3;
     if (s.role === 'apprentice' && trained >= 36) {
-      const newAbility = Math.round(s.talent * 0.9 + Math.floor(Math.random() * 16) - 5);
+      const newAbility = Math.round(s.talent * 0.9 + Math.floor(random() * 16) - 5);
       return {
         ...s,
         role: 'clerk' as const,
@@ -350,7 +350,7 @@ export function applySimulation(
     s => s.role === 'clerk' && s.loyalty < 30 && s.stationedAt !== null
   );
   for (const traitor of disloyalClerks) {
-    if (Math.random() < 0.10) {
+    if (random() < 0.10) {
       const branchKey = traitor.stationedAt as 'headquarters' | 'hankou' | 'zhangjiakou' | 'inTransit';
       if (next.resources.silver[branchKey] !== undefined) {
         const stolen = Math.round(next.resources.silver[branchKey] * 0.15);
@@ -385,9 +385,11 @@ export function applySimulation(
     ? `盈 ${result.income.netIncome} 两`
     : `亏 ${Math.abs(result.income.netIncome)} 两`;
   next.logs = [
-    `${next.date.year}年${['', '春', '夏', '秋', '冬'][next.date.season]}季终——汇兑 ${(result.hankouVolume + result.zhangjiakouVolume).toLocaleString()} 两，${netStr}`,
-    ...state.logs,
+    `${state.date.year}年${['', '春', '夏', '秋', '冬'][state.date.season]}季终——汇兑 ${(result.hankouVolume + result.zhangjiakouVolume).toLocaleString()} 两，${netStr}`,
+    ...next.logs,
   ].slice(0, 50);
 
+  next.branches.hankou.silver = next.resources.silver.hankou;
+  next.branches.zhangjiakou.silver = next.resources.silver.zhangjiakou;
   return next;
 }

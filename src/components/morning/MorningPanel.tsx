@@ -7,38 +7,16 @@
 // - 一键进入季度决策
 // ============================================================
 
-import { useEffect, useState, useRef } from 'react';
+import { useState } from 'react';
 import { useGameState } from '../../hooks/useGameState';
-import { generateMorningBriefs } from '../../engine/morning';
-import type { MorningBrief } from '../../types';
 import { MorningBriefCard } from './MorningBriefCard';
 import { SEASON_NAMES } from '../../data/constants';
 
 export function MorningPanel() {
-  const { state, dispatch } = useGameState();
-  const [briefs, setBriefs] = useState<MorningBrief[]>([]);
+  const { state, execute } = useGameState();
+  const briefs = state.morningBriefs;
   const [showDetails, setShowDetails] = useState(false);
-
-  const briefsGeneratedRef = useRef(false);
-
-  useEffect(() => {
-    if (state.phase !== 'morning') {
-      briefsGeneratedRef.current = false;
-      return;
-    }
-    if (briefsGeneratedRef.current) return;
-
-    const generated = generateMorningBriefs(state);
-    setBriefs(generated);
-    dispatch({ type: 'SET_MORNING_BRIEFS', briefs: generated });
-    briefsGeneratedRef.current = true;
-  }, [state.phase, state, dispatch, briefsGeneratedRef]);
-
-  const handleProceed = () => {
-    dispatch({ type: 'CLEAR_MORNING_BRIEFS' });
-    dispatch({ type: 'SET_PHASE', phase: 'quarterly' });
-    dispatch({ type: 'ADD_LOG', message: `${state.date.year}年${SEASON_NAMES[state.date.season - 1]}季——进入季度决策。` });
-  };
+  const handleProceed = () => execute({ type: 'beginQuarter' });
 
   const silver = state.resources.silver;
   const rep = state.resources.reputation;

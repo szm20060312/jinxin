@@ -11,9 +11,9 @@
 import type { GameState, QuarterlyDecision, Staff } from '../types';
 import { INSPECTION_COST } from '../data/constants';
 import { calcReserveRatio, getReserveHealth } from './resources';
-import { pickRandom, chance } from '../utils/random';
+import { random, pickRandom, chance } from '../utils/random';
 
-let nextDecisionId = 0;
+
 
 /**
  * 生成当前状态下的季度决策（精简版：3 必出 + 1 动态）
@@ -36,7 +36,7 @@ export function generateQuarterlyDecisions(state: GameState): QuarterlyDecision[
   ];
 
   // 打乱并选取 1 项
-  const shuffled = [...dynamicPool].sort(() => Math.random() - 0.5);
+  const shuffled = [...dynamicPool].sort(() => random() - 0.5);
   let dynamic: QuarterlyDecision | null = null;
   for (const fn of shuffled) {
     const result = fn();
@@ -260,12 +260,12 @@ function generateOpportunity(_state: GameState): QuarterlyDecision | null {
 
   const chosen = pickRandom(opportunities);
   return {
-    id: `opportunity_${++nextDecisionId}`,
+    id: `opportunity`,
     category: 'fund',
     title: `机遇：${chosen.title}`,
     description: chosen.description,
-    options: chosen.options.map((opt, i) => ({
-      id: `opp_${i}`,
+    options: chosen.options.map(opt => ({
+      id: opt.id,
       label: opt.label,
       effects: opt.effects,
       predictedImpact: opt.predictedImpact,
@@ -361,7 +361,7 @@ function generateThreat(state: GameState): QuarterlyDecision | null {
 
   const chosen = pickRandom(available);
   return {
-    id: `threat_${++nextDecisionId}`,
+    id: `threat`,
     category: 'fund',
     title: `⚠️ 威胁：${chosen.title}`,
     description: chosen.description,
@@ -421,7 +421,7 @@ function generateSeasonEvent(state: GameState): QuarterlyDecision | null {
   if (!evt) return null;
 
   return {
-    id: `season_event_${++nextDecisionId}`,
+    id: `season_event`,
     category: 'pricing',
     title: `🌤 ${evt.title}`,
     description: evt.description,
@@ -562,7 +562,7 @@ function generateCompetitorMove(_state: GameState): QuarterlyDecision | null {
 
   const chosen = pickRandom(moves);
   return {
-    id: `competitor_move_${++nextDecisionId}`,
+    id: `competitor_move`,
     category: 'pricing',
     title: '同行动向',
     description: chosen.description,
@@ -621,7 +621,7 @@ function generateRumorResponse(_state: GameState): QuarterlyDecision | null {
 
   const chosen = pickRandom(rumors);
   return {
-    id: `rumor_response_${++nextDecisionId}`,
+    id: `rumor_response`,
     category: 'pricing',
     title: '市井传言',
     description: chosen.description,

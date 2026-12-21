@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const trimmed = username.trim();
     const result = await cloudLogin(trimmed, password);
     if (result.success) {
-      setUser(trimmed);
+      setUser(getCurrentUser());
       return { success: true as const };
     }
     return { success: false as const, error: result.error || '登录失败' };
@@ -40,8 +40,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await cloudRegister(trimmed, password);
     if (result.success) {
       const loginResult = await cloudLogin(trimmed, password);
-      if (loginResult.success) setUser(trimmed);
-      return { success: true as const };
+      if (loginResult.success) { setUser(getCurrentUser()); return { success: true as const }; }
+      return { success: false as const, error: '注册成功，请登录后继续。' };
     }
     return { success: false as const, error: result.error || '注册失败' };
   }, []);

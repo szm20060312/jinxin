@@ -6,7 +6,7 @@ import { useState, createContext, useContext, useCallback, useEffect, useRef } f
 import { useGameState } from '../../hooks/useGameState';
 import { useAuth } from '../../hooks/useAuth';
 import { useRestartGame } from '../../App';
-import { SEASON_NAMES, SAVE_VERSION } from '../../data/constants';
+import { SEASON_NAMES } from '../../data/constants';
 import { audioManager } from '../../utils/audioManager';
 import { BranchPanel } from '../branch/BranchPanel';
 import { StaffPanel } from '../staff/StaffPanel';
@@ -14,8 +14,8 @@ import { LogPanel } from '../logs/LogPanel';
 import { NewPlayerGuide } from '../guide/NewPlayerGuide';
 import { showConfirm } from '../common/Confirm';
 import { useToast } from '../common/Toast';
-import { determineEnding } from '../../engine/gameState';
-import type { SaveData } from '../../types';
+import { eligibleEndings } from '../../engine/gameState';
+import type { GameOverType } from '../../types';
 
 // ---- 导航视图上下文 ----
 
@@ -33,29 +33,15 @@ export function useNav() {
 // ---- Header ----
 
 function Header() {
-  const { state, dispatch } = useGameState();
+  const { state, execute, save, saveError, exportCurrent } = useGameState();
   const { user, logout } = useAuth();
   const { setView } = useNav();
   const { toast } = useToast();
   const { date } = state;
   const restartGame = useRestartGame();
-
-  const handleSave = useCallback(() => {
-    // 直接写 localStorage，避免引擎 currentUser 时序依赖
-    try {
-      const saveData: SaveData = {
-        state,
-        savedAt: new Date().toISOString(),
-        version: SAVE_VERSION,
-      };
-      localStorage.setItem(`jinxin_save_${user}`, JSON.stringify(saveData));
-
-      toast('存档已保存', 'success');
-    } catch (e) {
-      console.error('❌ 手动存档失败：', e);
-      toast('存档失败，请重试', 'error');
-    }
-  }, [state, user, toast]);
+  const [showEndings, setShowEndings] = useState(false);
+  const endingNames: Record<GameOverType, string> = { early_exit: '功成身退', steady_hand: '守成之主', golden_age: '金玉满堂', graceful_exit: '急流勇退', bankrupt: '惨淡收场', disgraced: '晚节不保' };
+  const handleSave = () => toast(save() ? '存档已保存' : '存档失败，请导出或重试', 'info');
 
   const handleNewGame = useCallback(async () => {
     const ok = await showConfirm({
@@ -69,25 +55,13 @@ function Header() {
     }
   }, [restartGame]);
 
-  const handleLogout = () => {
-    dispatch({ type: 'SAVE_GAME' });
-    logout();
+  const handleLogout = () => { if (save()) logout(); };
+  const handleEndGame = () => setShowEndings(v => !v);
+  const chooseEnding = async (ending: GameOverType) => {
+    if (await showConfirm({ title: '结束经营', message: '确定选择「' + endingNames[ending] + '」吗？', confirmText: '结算', danger: true })) {
+      execute({ type: 'end', ending });
+    }
   };
-
-  const handleEndGame = useCallback(async () => {
-    const ok = await showConfirm({
-      title: '结束经营',
-      message: '大掌柜确定要结束本次经营吗？\n\n游戏将根据您当前的信誉、库银与经营年份结算最终结局。',
-      confirmText: '结算结局',
-      danger: true,
-    });
-    if (!ok) return;
-
-    const endingType = determineEnding(state);
-    dispatch({ type: 'SET_ENDING', endingType });
-    dispatch({ type: 'SAVE_GAME' });
-    dispatch({ type: 'SET_PHASE', phase: 'game_over' });
-  }, [state, dispatch]);
 
   return (
     <header className="app-header">
@@ -117,6 +91,11 @@ function Header() {
           退出
         </button>
       </div>
+      {showEndings && <div className="ending-choices" role="group" aria-label="可用结局">
+        {eligibleEndings(state).map(ending => <button key={ending} className="btn btn--sm" onClick={() => chooseEnding(ending)}>{endingNames[ending]}</button>)}
+        <button className="btn btn--sm" onClick={() => setShowEndings(false)}>继续经营</button>
+      </div>}
+      {saveError && <div role="alert" className="form-error">{saveError} <button className="btn btn--sm" onClick={exportCurrent}>导出当前进度</button></div>}
     </header>
   );
 }

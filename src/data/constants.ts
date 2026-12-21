@@ -142,4 +142,4 @@ export const PHASE_LABELS: Record<GamePhase, string> = {
 };
 
 // ---- 存档版本 ----
-export const SAVE_VERSION = '0.1.0';
+export const SAVE_VERSION = '1.0.0';

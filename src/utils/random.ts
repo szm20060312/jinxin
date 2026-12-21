@@ -6,14 +6,14 @@
  * 在 [min, max] 区间内生成随机整数
  */
 export function randomInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+  return Math.floor(random() * (max - min + 1)) + min;
 }
 
 /**
  * 在 [min, max] 区间内生成随机浮点数
  */
 export function randomFloat(min: number, max: number): number {
-  return Math.random() * (max - min) + min;
+  return random() * (max - min) + min;
 }
 
 /**
@@ -21,7 +21,7 @@ export function randomFloat(min: number, max: number): number {
  * @param probability 0~1 之间的概率值
  */
 export function chance(probability: number): boolean {
-  return Math.random() < probability;
+  return random() < probability;
 }
 
 /**
@@ -32,7 +32,7 @@ export function pickRandom<T>(arr: readonly T[]): T {
   if (arr.length === 0) {
     throw new Error('pickRandom: cannot pick from empty array');
   }
-  return arr[Math.floor(Math.random() * arr.length)];
+  return arr[Math.floor(random() * arr.length)];
 }
 
 /**
@@ -42,7 +42,7 @@ export function pickNRandom<T>(arr: readonly T[], n: number): T[] {
   const shuffled = [...arr];
   // Fisher-Yates 洗牌
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled.slice(0, Math.min(n, shuffled.length));
@@ -58,11 +58,11 @@ export function weightedRandom<T>(items: readonly T[], weights: number[]): T {
   if (items.length !== weights.length) throw new Error('weightedRandom: items and weights length mismatch');
 
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  let random = Math.random() * totalWeight;
+  let remaining = random() * totalWeight;
 
   for (let i = 0; i < items.length; i++) {
-    random -= weights[i];
-    if (random <= 0) return items[i];
+    remaining -= weights[i];
+    if (remaining <= 0) return items[i];
   }
 
   return items[items.length - 1];
@@ -89,4 +89,25 @@ export function rollDice(sides: number): number {
  */
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+
+// 游戏命令同步执行时使用独立序列，界面与音频不消耗经营随机数。
+let source: () => number = Math.random;
+export function random(): number {
+  return source();
+}
+
+export function withRandom<T>(seed: number, run: () => T): { value: T; seed: number } {
+  const previous = source;
+  let cursor = seed >>> 0;
+  source = () => {
+    cursor = (Math.imul(cursor, 1664525) + 1013904223) >>> 0;
+    return cursor / 4294967296;
+  };
+  try {
+    return { value: run(), seed: cursor };
+  } finally {
+    source = previous;
+  }
 }
