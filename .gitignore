@@ -15,3 +15,7 @@ dist/
 video/
 dev_doc/对话历史记录/
 dev_doc/对话历史记录.zip
+
+# 测试与 TypeScript 增量缓存
+/playwright-report/
+/test-results/
