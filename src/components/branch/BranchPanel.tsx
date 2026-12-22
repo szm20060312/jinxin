@@ -27,7 +27,7 @@ function BranchDetailCard({ branchId }: { branchId: BranchId }) {
       style={{ borderLeft: `4px solid ${status.color}` }}
     >
       <img
-        src="/img/badge-ruyi-hy.png"
+        src="/img/badge-ruyi-hy.webp"
         alt=""
         className="card-corner-badge"
         loading="lazy"
@@ -47,10 +47,10 @@ function BranchDetailCard({ branchId }: { branchId: BranchId }) {
           {loc.description}
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', fontSize: '0.9rem' }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', fontSize: '0.9rem' }}>
           <div>
             <span className="text-muted">库银：</span>
-            <strong>{branch.silver.toLocaleString()} 两</strong>
+            <strong>{state.resources.silver[branchId].toLocaleString()} 两</strong>
           </div>
           <div>
             <span className="text-muted">本季业务量：</span>
@@ -110,7 +110,7 @@ export function BranchPanel() {
       {/* 总号概览 */}
       <TotalHeadquarters />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <BranchDetailCard branchId="hankou" />
         <BranchDetailCard branchId="zhangjiakou" />
       </div>

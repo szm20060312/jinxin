@@ -97,6 +97,7 @@ class GameAudioManager {
   private _theme: BgmTheme = 'gameplay';
   private scheduleTimer: number | null = null;
   private nextNoteTime: number = 0;
+  private playGeneration = 0;
   private currentNotes: { osc: OscillatorNode; gain: GainNode }[] = [];
   private reverbNode: ConvolverNode | null = null;
   private dryGain: GainNode | null = null;
@@ -178,31 +179,34 @@ class GameAudioManager {
 
   /** 选择音乐主题 */
   setTheme(theme: BgmTheme): void {
+    if (this._theme === theme) return;
     this._theme = theme;
+    if (this.ctx && this.dryGain && this.wetGain) {
+      const mix = THEME_CONFIGS[theme].reverbMix;
+      this.dryGain.gain.value = 1 - mix;
+      this.wetGain.gain.value = mix;
+    }
+    if (this.scheduleTimer !== null) {
+      this.pauseScheduler();
+      this.resumeScheduler();
+    }
   }
 
-  /** 开始播放背景音乐 */
+  /** 播放背景音乐。重复用户手势与 StrictMode 挂载共用一个调度器。 */
   async startPlay(theme?: BgmTheme): Promise<void> {
-    if (this._playing) {
-      if (theme) this.setTheme(theme);
-      return;
-    }
-
     if (theme) this.setTheme(theme);
-
-    // 初始化 AudioContext（需要在用户交互后）
-    if (!this.ctx) {
-      await this.initContext();
-    }
-
-    if (this.ctx?.state === 'suspended') {
-      await this.ctx.resume();
-    }
-
-    const config = THEME_CONFIGS[this._theme];
+    if (this._playing) return;
+    const generation = ++this.playGeneration;
     this._playing = true;
-    this.nextNoteTime = this.ctx!.currentTime + 0.1;
-    this.scheduleNotes(config);
+    try {
+      if (!this.ctx) await this.initContext();
+      if (this.ctx?.state === 'suspended') await this.ctx.resume();
+      if (generation !== this.playGeneration || !this._playing) return;
+      this.resumeScheduler();
+    } catch (error) {
+      if (generation === this.playGeneration) this._playing = false;
+      throw error;
+    }
   }
 
   /** 暂停背景音乐 */
@@ -218,9 +222,9 @@ class GameAudioManager {
 
   /** 完全停止并清理 */
   stop(): void {
-    this.pauseScheduler();
-    this.stopAllNotes();
+    this.playGeneration++;
     this._playing = false;
+    this.pauseScheduler();
   }
 
   /** 销毁音频管理器 */
@@ -273,8 +277,8 @@ class GameAudioManager {
 
   /** 定时调度音符 */
   private scheduleNotes(config: typeof THEME_CONFIGS['gameplay']): void {
-    if (!this.ctx || !this._playing) return;
-
+    if (!this.ctx || !this._playing || document.hidden) return;
+    this.scheduleTimer = null;
     const now = this.ctx.currentTime;
 
     // 提前调度下一批音符
@@ -355,9 +359,9 @@ class GameAudioManager {
 
   /** 恢复音符调度 */
   private resumeScheduler(): void {
-    if (!this.ctx || !this._playing) return;
+    if (!this.ctx || !this._playing || document.hidden || this.scheduleTimer !== null) return;
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     const config = THEME_CONFIGS[this._theme];
     this.nextNoteTime = this.ctx.currentTime + 0.1;

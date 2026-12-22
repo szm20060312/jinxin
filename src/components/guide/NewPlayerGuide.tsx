@@ -3,7 +3,7 @@
 // 分步引导、支持前后翻页、跳过、完成后不再自动弹出
 // ============================================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useGameState } from '../../hooks/useGameState';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -103,11 +103,12 @@ const STEPS: GuideStep[] = [
 
 // ---- 组件 ----
 
-export function NewPlayerGuide() {
+export function NewPlayerGuide({ reopenCount }: { reopenCount: number }) {
   const { state, execute } = useGameState();
   const { user } = useAuth();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   // 进游戏时弹出一次，后续切换页面不再弹出
   useEffect(() => {
@@ -119,27 +120,49 @@ export function NewPlayerGuide() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (reopenCount > 0) { setStep(0); setVisible(true); }
+  }, [reopenCount]);
+
   const completeGuide = useCallback(() => {
     setVisible(false);
   }, []);
 
   const handleSkip = useCallback(() => {
     completeGuide();
-    execute({ type: 'guide', skipped: true });
-  }, [completeGuide, execute]);
+    if (!state.guideCompleted) execute({ type: 'guide', skipped: true });
+  }, [completeGuide, execute, state.guideCompleted]);
 
   const handleNext = useCallback(() => {
     if (step < STEPS.length - 1) {
       setStep(step + 1);
     } else {
       completeGuide();
-      execute({ type: 'guide', skipped: false });
+      if (!state.guideCompleted) execute({ type: 'guide', skipped: false });
     }
-  }, [step, completeGuide, execute]);
+  }, [step, completeGuide, execute, state.guideCompleted]);
 
   const handlePrev = useCallback(() => {
     setStep(Math.max(0, step - 1));
   }, [step]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const previous = document.activeElement as HTMLElement | null;
+    dialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); handleSkip(); }
+      if (event.key === 'Tab') {
+        const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+        if (!buttons?.length) return;
+        const first = buttons[0], last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
+  }, [visible, handleSkip]);
 
   if (!visible) return null;
 
@@ -153,7 +176,7 @@ export function NewPlayerGuide() {
       onClick={handleSkip}
     >
       <div
-        className="guide-card guide-card--stepped"
+        ref={dialogRef} role="dialog" aria-modal="true" aria-label="新手教程" className="guide-card guide-card--stepped"
         onClick={e => e.stopPropagation()}
         style={{
           maxWidth: 520,

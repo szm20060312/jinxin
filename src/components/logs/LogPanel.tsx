@@ -21,6 +21,9 @@ export function LogPanel() {
   const { state } = useGameState();
   const { setView } = useNav();
   const [filter, setFilter] = useState<FilterType>('all');
+  const [year, setYear] = useState<number | null>(null);
+  const entries = state.financialEntries.filter(entry => year === null || entry.year === year).slice().reverse();
+  const years = [...new Set(state.financialEntries.map(entry => entry.year))].sort((a,b)=>b-a);
 
   const filtered = (() => {
     if (filter === 'all') return state.logs;
@@ -63,11 +66,24 @@ export function LogPanel() {
         })}
       </div>
 
+      {filter === 'finance' && <section className="card">
+        <h3>经营流水</h3>
+        <label>年份 <select value={year ?? ''} onChange={e => setYear(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">全部</option>{years.map(y => <option key={y} value={y}>{y} 年</option>)}
+        </select></label>
+        {state.historyStartQuarter > 0 && <p className="text-muted">历史存档从第 {state.historyStartQuarter + 1} 季起记录流水。</p>}
+        {entries.map((entry, i) => <div className="log-entry" key={i}>
+          <span>{entry.year}年{['','春','夏','秋','冬'][entry.season]}季 · {entry.description}</span>
+          <span className={entry.cashChange < 0 ? 'text-loss' : 'text-profit'}>{entry.cashChange >= 0 ? '+' : ''}{entry.cashChange.toLocaleString()} 两</span>
+        </div>)}
+        {!entries.length && <p>暂无本期流水。</p>}
+        <p>现金净变动 {entries.reduce((sum, entry) => sum + entry.cashChange, 0).toLocaleString()} 两 · 利润 {entries.reduce((sum, entry) => sum + entry.profit, 0).toLocaleString()} 两</p>
+      </section>}
       {/* 日志列表 */}
-      {filtered.length === 0 ? (
+      {filter !== 'finance' && (filtered.length === 0 ? (
         <div className="empty-state">
           <img
-            src="/img/empty-log-hy.png"
+            src="/img/empty-log-hy.webp"
             alt="暂无日志"
             className="empty-state__image"
             loading="lazy"
@@ -94,7 +110,7 @@ export function LogPanel() {
             </div>
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

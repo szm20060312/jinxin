@@ -3,6 +3,7 @@
 // ============================================================
 
 import { useGameState } from '../../hooks/useGameState';
+import { EffectSummary } from '../common/EffectSummary';
 import { canAffordEffects } from '../../engine/commands';
 import type { GameEvent } from '../../types';
 
@@ -33,7 +34,7 @@ export function EventDialog({ event }: EventDialogProps) {
       {/* 危机事件：警戒边框装饰 */}
       {event.type === 'crisis' && (
         <img
-          src="/img/border-thunder-hy.png"
+          src="/img/border-thunder-hy.webp"
           alt=""
           className="event-border-strip"
           loading="lazy"
@@ -90,7 +91,7 @@ export function EventDialog({ event }: EventDialogProps) {
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{opt.text}</div>
               <div style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)' }}>
-                {canAfford(opt) ? '确认后查看事件结果' : '库银不足'}
+                {canAfford(opt) ? <EffectSummary effects={opt.effects} /> : '库银不足'}
               </div>
             </div>
             <span style={{ marginLeft: 12, color: 'var(--color-ink-muted)', fontSize: '1.1rem' }}>

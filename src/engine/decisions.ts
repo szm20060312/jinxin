@@ -11,6 +11,7 @@
 import type { GameState, QuarterlyDecision, Staff } from '../types';
 import { INSPECTION_COST } from '../data/constants';
 import { calcReserveRatio, getReserveHealth } from './resources';
+import { officialCoverage, officialDue } from './ledger';
 import { random, pickRandom, chance } from '../utils/random';
 
 
@@ -88,8 +89,8 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
     },
   ];
 
-  const nextDue = state.officialRemittance?.installments.filter(i => i.quarter <= state.completedQuarters + 1).reduce((sum, i) => sum + i.remaining, 0) ?? 0;
-  const officialGap = Math.max(0, nextDue - hk);
+  const nextDue = officialDue(state, state.completedQuarters + 1);
+  const officialGap = Math.max(0, nextDue - officialCoverage(state, state.completedQuarters + 1));
   if (officialGap > 0) options.push({
     id: 'official_funding', label: '专项调拨官银兑付缺口 ' + officialGap.toLocaleString() + ' 两',
     effects: { silver: { headquarters: -officialGap, inTransit: officialGap } },
@@ -230,7 +231,7 @@ function generateOpportunity(_state: GameState): QuarterlyDecision | null {
       options: [
         {
           id: 'give_discount',
-          label: '同意优惠汇费（本季汇费减半厘，信誉+3）',
+          label: '同意优惠汇费（汇费 −1%，信誉 +9）',
           effects: { reputation: 9 },
           predictedImpact: '虽利润略减，但二十万两大单足可扬名，茶商圈从此打开',
         },
@@ -266,12 +267,12 @@ function generateOpportunity(_state: GameState): QuarterlyDecision | null {
       options: [
         {
           id: 'open_route',
-          label: '开辟恰克图专项汇兑（花费 8,000 两，张家口汇费率+0.3%）',
+          label: '开辟恰克图专项汇兑（调拨 8,000 两，张家口汇费率+0.3%）',
           effects: {
             silver: { headquarters: -8_000, zhangjiakou: 8_000 },
             reputation: 3,
           },
-          predictedImpact: '口外商路扩展，张家口业务量将提升 20%',
+          predictedImpact: '作为张家口专项资金，提升本季汇兑量',
         },
         {
           id: 'wait_and_see',
@@ -420,7 +421,7 @@ function generateSeasonEvent(state: GameState): QuarterlyDecision | null {
       title: '汛期防范',
       description: '长江流域即将进入汛期。汉口分号位于江边，往年常有水患。是否需要加固库房、提前转移部分存银？',
       options: [
-        { label: '加固库房、转移存银（花费 5,000 两）', effects: { silver: { headquarters: -5_000 } }, predictedImpact: '防范于未然，洪灾来时不至于措手不及' },
+        { label: '加固库房、转移存银（花费 5,000 两）', effects: { silver: { headquarters: -5_000 } }, predictedImpact: '加固库房，减轻本季商路风险与经营损失' },
         { label: '未必今年就有大水，省下这笔钱', effects: {}, predictedImpact: '赌一把运气。但若真的大水…后果不堪设想' },
       ],
     },
@@ -428,7 +429,7 @@ function generateSeasonEvent(state: GameState): QuarterlyDecision | null {
       title: '秋粮汇兑潮',
       description: '秋收后各地粮商集中结算，汇兑需求激增。但各分号人手有限，可能应接不暇。是否临时增调人手？',
       options: [
-        { label: '增调人手应对汇兑高峰（花费 3,000 两临时雇工）', effects: { silver: { headquarters: -3_000 }, reputation: 6 }, predictedImpact: '接住了旺季，客户满意。多赚了一季好口碑' },
+        { label: '增调人手应对汇兑高峰（花费 3,000 两临时雇工）', effects: { silver: { headquarters: -3_000 }, reputation: 6 }, predictedImpact: '本季汇兑量额外 +25%，客户满意' },
         { label: '按现有编制运转，来多少做多少', effects: {}, predictedImpact: '部分客户可能需要排队，体验不佳' },
       ],
     },

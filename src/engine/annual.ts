@@ -16,7 +16,6 @@ import type {
   BranchId,
 } from '../types';
 import { DIVIDEND_RATIO_OWNER, DIVIDEND_RATIO_RESERVE, DIVIDEND_RATIO_STAFF } from '../data/constants';
-import { chance, randomInt } from '../utils/random';
 
 // ================================================================
 // 1. 年度账目生成
@@ -25,8 +24,7 @@ import { chance, randomInt } from '../utils/random';
 /**
  * 生成年度总账
  *
- * 因 MVP 无结构化历史数据，基于当前 state 估算全年结果。
- * 估算方法：当前 silver 与初始 silver 的差值 = 全年净损益。
+ * 根据实际季度记录与资金流水汇总当年账目。
  */
 export function generateAnnualLedger(state: GameState): AnnualLedger {
   const year = state.date.year;
@@ -47,46 +45,21 @@ export function generateAnnualLedger(state: GameState): AnnualLedger {
 
 }
 
-/** 随机生成账目差异（0~2 条） */
+/** 审计线索来自当年实际分号损失或发生的业务异常。 */
 function generateDiscrepancies(state: GameState): LedgerDiscrepancy[] {
-  const discrepancies: LedgerDiscrepancy[] = [];
-  const branches: BranchId[] = ['hankou', 'zhangjiakou'];
-
-  const explanations = [
-    '银两成色差异，折算平色后即可对平',
-    '腊月暴雪，部分账册在途中污损',
-    '与当地钱庄有笔暂借款未入账',
-    '学徒记账失误，正在重新核算',
-    '有几笔汇兑跨年结算，银已在途',
-  ];
-
-  const actualReasons = [
-    '查账后发现：掌柜私自挪用库银 5000 两放贷牟利',
-    '查账后发现：账房虚报差旅费 1200 两已有三季',
-    '查账后发现：有几笔汇兑收入被记入下年以修饰账面',
-    '查账后发现：实为正常跨年差异，无舞弊',
-    '查账后发现：学徒学艺不精纯属失误，已训诫',
-  ];
-
-  for (const bid of branches) {
-    const branch = state.branches[bid];
-    // 忠诚度越低，越多差异
-    const hasRisk = state.quarterlyRecords.some(r => r.year === state.date.year && r.risk);
-    const baseChance = branch.managerLoyalty < 40 ? 0.6 : branch.managerLoyalty < 60 ? 0.35 : hasRisk ? 0.15 : 0;
-
-    if (chance(baseChance)) {
-      const amount = randomInt(800, 8_000);
-      const explIdx = randomInt(0, explanations.length - 1);
-      discrepancies.push({
-        branchId: bid,
-        amount,
-        explanation: explanations[explIdx],
-        actualReason: actualReasons[explIdx],
-      });
-    }
+  const result: LedgerDiscrepancy[] = [];
+  for (const branchId of ['hankou', 'zhangjiakou'] as const) {
+    const entries = state.financialEntries.filter(entry => entry.year === state.date.year &&
+      entry.changes[branchId] < 0 && (entry.category === 'event' || entry.category === 'remittance'));
+    if (!entries.length) continue;
+    const amount = -entries.reduce((sum, entry) => sum + entry.changes[branchId], 0);
+    result.push({
+      branchId, amount,
+      explanation: '本年分号存在临时兑付或异常支出，需核对原始流水。',
+      actualReason: '查账记录：' + entries.map(entry => entry.description + '，' + (-entry.changes[branchId]).toLocaleString() + ' 两').join('；'),
+    });
   }
-
-  return discrepancies;
+  return result;
 }
 
 // ================================================================

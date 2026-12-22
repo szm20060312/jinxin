@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, type GameCommand } from '../../src/engine/commands';
+import { applyCommand, submitCommand, type GameCommand } from '../../src/engine/commands';
 import { createInitialState, eligibleEndings } from '../../src/engine/gameState';
 import { parseSave, readSave, writeSave } from '../../src/utils/gameStorage';
+import { generateSaveSignature } from '../../src/utils/saveSecurity';
 import type { GameState } from '../../src/types';
 
 function run(state: GameState, command: GameCommand): GameState {
@@ -117,4 +118,66 @@ describe('S1 经营命令与存档', () => {
     expect(parseSave('broken').kind).toBe('blocked');
     expect(parseSave(JSON.stringify({ version: '999.0.0' })).kind).toBe('blocked');
   });
+});
+
+describe('存档边界', () => {
+  it('带签名 0.1.0 档验证、保留副本，损坏签名拒绝', () => {
+    const state = createInitialState('normal', 1);
+    const raw = JSON.stringify({ version: '0.1.0', state, secureVersion: true, savedAt: '2026-01-01' });
+    const signature = generateSaveSignature(state);
+    expect(parseSave(raw, signature).kind).toBe('ready');
+    expect(parseSave(raw, 'invalid').kind).toBe('blocked');
+    const storage = storeMemory();
+    storage.setItem('jinxin_save_a', raw);
+    storage.setItem('jinxin_save_a_sig', signature);
+    const migrated = readSave('a', storage);
+    if (migrated.kind !== 'ready') throw new Error('migration');
+    writeSave('a', migrated.state, raw, storage);
+    expect(storage.getItem('jinxin_save_a_backup_0.1.0')).toBe(raw);
+    expect(storage.getItem('jinxin_save_a_backup_0.1.0_sig')).toBe(signature);
+  });
+  it('存储写满时保留最后有效档', () => {
+    const storage = storeMemory();
+    const state = createInitialState();
+    const raw = writeSave('a', state, null, storage);
+    const originalSet = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === 'jinxin_save_a') throw new Error('QuotaExceededError');
+      originalSet(key, value);
+    };
+    const next = run(state, { type: 'prepare' });
+    expect(() => writeSave('a', next, raw, storage)).toThrow('QuotaExceededError');
+    expect(storage.getItem('jinxin_save_a')).toBe(raw);
+  });
+});
+
+it('旧档未知事件或年终步骤保留原件并要求显式恢复', () => {
+  const state = createInitialState();
+  state.phase = 'event';
+  state.eventQueue = [];
+  const raw = JSON.stringify({ version: '0.1.0', state, savedAt: '2026-01-01' });
+  const result = parseSave(raw);
+  expect(result.kind).toBe('blocked');
+  expect(result.raw).toBe(raw);
+});
+
+it('旧终局存档保留已结束状态与结局', () => {
+  const state = createInitialState();
+  state.phase = 'game_over';
+  state.endingType = 'steady_hand';
+  const raw = JSON.stringify({ version: '0.1.0', state, savedAt: '2026-01-01' });
+  const result = parseSave(raw);
+  expect(result).toMatchObject({ kind: 'ready', state: { phase: 'game_over', endingType: 'steady_hand' } });
+});
+
+it('同一请求重试只提交一次，拒绝旧局次和过期修订', () => {
+  const initial = run(createInitialState('normal', 9), { type: 'prepare' });
+  const request = { gameId: initial.gameId, expectedRevision: initial.revision, id: 'recruit-1', command: { type: 'recruit' as const, staffId: initial.recruitmentCandidate!.id } };
+  const first = submitCommand(initial, request);
+  if (!first.ok) throw Error(first.error);
+  const retry = submitCommand(first.state, request);
+  expect(retry).toEqual(first);
+  expect(first.state.resources.silver.headquarters).toBe(499500);
+  expect(submitCommand(first.state, { ...request, id: 'old' }).ok).toBe(false);
+  expect(submitCommand(first.state, { ...request, gameId: 'other-game' }).ok).toBe(false);
 });

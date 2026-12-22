@@ -22,10 +22,9 @@ const RELIABILITY_LABELS: Record<string, string> = {
 
 interface MorningBriefCardProps {
   brief: MorningBrief;
-  onAcknowledge: (briefId: string) => void;
 }
 
-export function MorningBriefCard({ brief, onAcknowledge }: MorningBriefCardProps) {
+export function MorningBriefCard({ brief }: MorningBriefCardProps) {
   const icon = CATEGORY_ICONS[brief.category] || '📋';
   const variantClass = `brief-card--${brief.category}`;
 
@@ -41,11 +40,7 @@ export function MorningBriefCard({ brief, onAcknowledge }: MorningBriefCardProps
         )}
       </div>
       <div className="card__body">{brief.description}</div>
-      <div className="card__actions">
-        <button className="btn btn--sm" onClick={() => onAcknowledge(brief.id)}>
-          知晓
-        </button>
-      </div>
+
     </div>
   );
 }

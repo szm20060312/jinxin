@@ -92,7 +92,7 @@ export function DifficultySelect({ onSelect }: Props) {
         </div>
 
         {/* 两张选项卡 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+        <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
           {OPTIONS.map(opt => (
             <button
               key={opt.id}

@@ -71,7 +71,7 @@ function failure(state: GameState): GameState {
 }
 
 function nextCandidate(state: GameState): Staff {
-  return generateApprentice(Math.max(1000, ...state.staff.map(s => s.id)) + 1, 'headquarters');
+  return generateApprentice(Math.max(1000 + state.completedQuarters * 100, ...state.staff.map(s => s.id)) + 1, 'headquarters');
 }
 
 export function availableRecruits(state: GameState): Staff[] {
@@ -141,7 +141,14 @@ export function previewQuarter(state: GameState): GameState {
   for (const o of options) {
     const before = next;
     next = priceOption(applyEffects(next, o.effects), o);
-    next = recordCash(before, next, o._fundTransfer ? 'transfer' : 'decision', o.label, o._fundTransfer ? 0 : undefined);
+    const seasonal = o.id === 'season_0';
+    const farmLoan = seasonal && state.date.season === 1;
+    next = recordCash(before, next, o._fundTransfer ? 'transfer' : farmLoan ? 'capital' : 'decision', o.label, o._fundTransfer || farmLoan ? 0 : undefined);
+    if (farmLoan) next.farmLoan = { principal: 15000, dueQuarter: state.completedQuarters + 2 };
+    if (seasonal && state.date.season === 2) next.summerPrecaution = true;
+    if (seasonal && state.date.season === 3) next.marketBoost += .25;
+    if (seasonal && state.date.season === 4) next.pricing = { ...next.pricing, loanLimit: Math.max(10000, Math.round(next.pricing.loanLimit * .6)) };
+    if (o.id === 'open_route') next.marketBoost += .10;
     if (o._fundTransfer) {
       const source = (['headquarters', 'hankou', 'zhangjiakou'] as const).find(account => (o.effects.silver?.[account] ?? 0) < 0);
       requireCondition(source, '调拨缺少来源。');
@@ -172,12 +179,19 @@ function settleQuarter(state: GameState): GameState {
   effective = failure(effective);
   if (effective.phase === 'game_over') return effective;
   const options = selectedOptions(state);
+  if (effective.farmLoan && effective.farmLoan.dueQuarter <= state.completedQuarters) {
+    const before = effective;
+    const principal = effective.farmLoan.principal;
+    const interest = Math.round(principal * .05);
+    effective = recordCash(before, { ...applyEffects(effective, { silver: { headquarters: principal + interest } }), farmLoan: null },
+      'capital', '春耕贷收回本息', interest);
+  }
   effective = settleOfficial(effective);
   const next = applySimulation(effective, simulateSeason(effective));
   let result: GameState = {
     ...next, completedQuarters: state.completedQuarters + 1,
     morningBriefs: [], recruitmentCandidate: null, pendingDecisions: [], selections: {},
-    eventQueue: [], routeRisk: 'normal', quarterActions: [], marketBoost: 0, annualLedger: null, annualStep: 1, auditResults: {}, staffChoices: {},
+    eventQueue: [], routeRisk: 'normal', quarterActions: [], marketBoost: 0, summerPrecaution: false, annualLedger: null, annualStep: 1, auditResults: {}, staffChoices: {},
     phase: 'morning',
   };
   result = addLog(result, '季度决策：' + (options.map(o => o.label).join('；') || '维持现状'));
@@ -235,7 +249,7 @@ function resolveEvent(state: GameState, eventId: string, optionId: string): Game
   if (option._crisisAction === 'ownerBailout') next.ownerBailoutUsed = true;
   if (event.type === 'story') next = markEventTriggered(next, event);
   next = addLog(next, '【' + event.title + '】' + option.outcomeDescription);
-  next = failure({ ...next, eventQueue: [], phase: state.eventReturn });
+  next = failure({ ...next, eventQueue: [], phase: state.eventReturn, annualLedger: state.eventReturn === 'annual' ? next.annualLedger : null });
   if (next.phase === 'annual' && next.annualLedger) next = { ...next, annualLedger: generateAnnualLedger({ ...next, date: { year: next.annualLedger.year, season: 4, day: 90 } }) };
   return prepare(state.eventReturn !== 'quarterly' ? unlockAchievements(next) : next);
 }
@@ -266,7 +280,8 @@ function annualCommand(state: GameState, command: GameCommand): GameState {
       const plan = calcDividendOptions(ledger, reservedHeadquarters(state)).find(p => p.id === command.planId);
       requireCondition(plan, '请选择有效的分红方案。');
       next = recordCash(state, applyEffects(state, plan.effects), 'dividend', '年终分红', 0, operatingDate(state));
-      return addLog({ ...next, annualStep: 3 }, ledger.year + '年分红：' + plan.name + '，东家 ' + plan.ownerAmount + ' 两，伙友 ' + plan.staffAmount + ' 两');
+      return addLog({ ...next, annualStep: 3,
+        annualLedger: { ...ledger, cashChange: (ledger.cashChange ?? 0) - plan.ownerAmount - plan.staffAmount } }, ledger.year + '年分红：' + plan.name + '，东家 ' + plan.ownerAmount + ' 两，伙友 ' + plan.staffAmount + ' 两');
     }
     case 'staffChoice':
       requireCondition(state.annualStep === 3 && state.staff.some(s => s.id === command.staffId), '该人事决定不可用。');
@@ -365,7 +380,10 @@ function execute(state: GameState, command: GameCommand): GameState {
     }
     case 'end': {
       requireCondition(eligibleEndings(state).includes(command.ending), '尚未满足此结局条件。');
-      return addLog({ ...state, phase: 'game_over', endingType: command.ending }, '大掌柜结束经营。');
+      return addLog({ ...state, phase: 'game_over', endingType: command.ending,
+        annualHistory: command.ending === 'graceful_exit' && state.annualLedger ? [...state.annualHistory, state.annualLedger] : state.annualHistory,
+        annualLedger: command.ending === 'graceful_exit' ? null : state.annualLedger,
+      }, '大掌柜结束经营。');
     }
     case 'guide': return addLog({ ...state, guideCompleted: true }, command.skipped ? '大掌柜跳过了新手教程。' : '大掌柜阅览完毕，正式上任。');
     default: return annualCommand(state, command);
@@ -380,4 +398,21 @@ export function applyCommand(state: GameState, command: GameCommand): CommandRes
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '操作失败，请重试。' };
   }
+}
+
+
+export interface CommandRequest {
+  id: string;
+  gameId: string;
+  expectedRevision: number;
+  command: GameCommand;
+}
+
+/** 客户端提交命令带局次及修订号。最近一次相同请求可安全重试。 */
+export function submitCommand(state: GameState, request: CommandRequest): CommandResult {
+  if (request.gameId !== state.gameId) return { ok: false, error: '该操作属于上一局。' };
+  if (state.committedCommandId === request.id) return { ok: true, state };
+  if (state.revision !== request.expectedRevision) return { ok: false, error: '经营进度已更新，请重新确认。' };
+  const result = applyCommand(state, request.command);
+  return result.ok ? { ok: true, state: { ...result.state, committedCommandId: request.id } } : result;
 }

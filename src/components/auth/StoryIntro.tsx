@@ -72,6 +72,7 @@ export function StoryIntro({ onFinish }: Props) {
   const [autoPlay, setAutoPlay] = useState(true);
   const autoPlayRef = useRef(true);   // ref 供 onended 闭包读取最新值
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const nextAudioRef = useRef<HTMLAudioElement | null>(null);
   const isAdvancing = useRef(false);
   const hasStartedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,15 +83,17 @@ export function StoryIntro({ onFinish }: Props) {
   // 映射表（mount 时构建一次）
   const audioMap = useMemo(() => buildAudioMap(), []);
 
-  // ── 停止当前音频 ──
+  // 停止音频与预加载，解除事件回调，避免跳过后继续朗读。
   const stopAudio = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.src = '';
+    for (const ref of [audioRef, nextAudioRef]) {
+      const audio = ref.current;
+      if (!audio) continue;
+      ref.current = null;
       audio.onended = null;
-      audioRef.current = null;
+      audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
     }
   }, []);
 
@@ -123,50 +126,53 @@ export function StoryIntro({ onFinish }: Props) {
     // 跳到下一个非空行（中间空行一并展示，段落间距可见）
     setVisibleLines(nextLine + 1);
 
-    setTimeout(() => {
-      playAudioRef.current(nextLine);
-      isAdvancing.current = false;
-    }, 50);
+    playAudioRef.current(nextLine);
+    isAdvancing.current = false;
   }, [skipBlanks]);
 
-  // ── 播放指定 LINES 索引对应的音频 ──
   const playAudio = useCallback((lineIdx: number) => {
     const aIdx = audioMap.get(lineIdx);
-    if (aIdx === undefined || aIdx < 0) return; // 空行或无映射
-
+    if (aIdx === undefined || aIdx < 0) return;
     const path = audioPath(aIdx);
-
-    fetch(path, { method: 'HEAD' })
-      .then(res => {
-        if (!res.ok) {
-          // 文件缺失 → 跳过本行（静默）
-          advanceAfterAudio(lineIdx);
-          return;
-        }
-        const audio = new Audio(path);
-        audioRef.current = audio;
-
-        audio.onended = () => {
-          audio.onended = null;
-          audioRef.current = null;
-          // 只在自动模式 + 非空行时自动推进
-          if (autoPlayRef.current) {
-            advanceAfterAudio(lineIdx);
-          }
-        };
-
-        audio.play().catch(() => {
-          // autoplay 被浏览器拦截 → 清理，停在当前行等待用户点击
-          audio.onended = null;
-          audioRef.current = null;
-          // 不调用 advanceAfterAudio，由用户手势触发推进
-        });
-      })
-      .catch(() => {
-        // 网络错误 → 跳过本行（静默）
-        advanceAfterAudio(lineIdx);
-      });
-  }, [audioMap, advanceAfterAudio]);
+    const previous = audioRef.current;
+    if (previous) {
+      previous.onended = null;
+      previous.onerror = null;
+      previous.pause();
+      previous.removeAttribute('src');
+      previous.load();
+    }
+    const preloaded = nextAudioRef.current;
+    const audio = preloaded?.src.endsWith(path) ? preloaded : new Audio(path);
+    if (preloaded && preloaded !== audio) {
+      preloaded.removeAttribute('src');
+      preloaded.load();
+    }
+    audioRef.current = audio;
+    nextAudioRef.current = null;
+    const nextIndex = audioMap.get(skipBlanks(lineIdx + 1));
+    if (nextIndex !== undefined && nextIndex >= 0) {
+      const preload = new Audio(audioPath(nextIndex));
+      preload.preload = 'auto';
+      nextAudioRef.current = preload;
+    }
+    const finish = () => {
+      if (audioRef.current !== audio) return;
+      audio.onended = null;
+      audio.onerror = null;
+      audioRef.current = null;
+      if (autoPlayRef.current) advanceAfterAudio(lineIdx);
+    };
+    audio.onended = finish;
+    audio.onerror = finish;
+    void audio.play().catch(() => {
+      if (audioRef.current === audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        audioRef.current = null;
+      }
+    });
+  }, [audioMap, advanceAfterAudio, skipBlanks]);
 
   // 保持 ref 指向最新 playAudio
   playAudioRef.current = playAudio;
@@ -182,10 +188,8 @@ export function StoryIntro({ onFinish }: Props) {
       stopAudio();
       const firstLine = skipBlanks(0);
       if (firstLine < LINES.length) {
-        setTimeout(() => {
-          playAudio(firstLine);
-          isAdvancing.current = false;
-        }, 50);
+        playAudio(firstLine);
+        isAdvancing.current = false;
       } else {
         isAdvancing.current = false;
       }
@@ -212,31 +216,19 @@ export function StoryIntro({ onFinish }: Props) {
     setVisibleLines(prev => Math.min(prev + 1, LINES.length));
 
     if (LINES[newLineIdx] !== '') {
-      setTimeout(() => {
-        playAudio(newLineIdx);
-        isAdvancing.current = false;
-      }, 50);
+      playAudio(newLineIdx);
+      isAdvancing.current = false;
     } else {
       isAdvancing.current = false;
     }
   }, [visibleLines, stopAudio, skipBlanks, playAudio]);
 
-  // ── 卸载清理 ──
-  useEffect(() => {
-    return () => {
-      const audio = audioRef.current;
-      if (audio) {
-        audio.onended = null;
-        audio.pause();
-        audio.src = '';
-        audioRef.current = null;
-      }
-    };
-  }, []);
+  useEffect(() => () => stopAudio(), [stopAudio]);
 
   // ── 键盘推进 ──
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,a')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         advance();

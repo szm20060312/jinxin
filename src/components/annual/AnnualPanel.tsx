@@ -69,7 +69,7 @@ function StepAudit({ onNext }: { onNext: () => void }) {
       </p>
 
       {/* 分号报表 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+      <div className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
         {ledger.branchReports.map(r => {
           const bname = getBranchName(r.branchId);
           const profitClass = r.profit >= 0 ? 'text-profit' : 'text-loss';
@@ -402,7 +402,7 @@ export function AnnualPanel() {
   return (
     <div className="phase-enter">
       <img
-        src="/img/banner-yearend-hy.png"
+        src="/img/banner-yearend-hy.webp"
         alt="年终合账"
         className="panel-banner"
         loading="lazy"

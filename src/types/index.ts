@@ -252,11 +252,14 @@ export interface GameState {
   routeRisk: 'normal' | 'delay' | 'loss';
   quarterActions: string[];
   marketBoost: number;
+  farmLoan: { principal: number; dueQuarter: number } | null;
+  summerPrecaution: boolean;
   guildDebt: number;
   guildDebtDue: number;
 
   gameId: string;
   revision: number;
+  committedCommandId: string | null;
   randomSeed: number;
   completedQuarters: number;
   selections: Record<string, string[]>;

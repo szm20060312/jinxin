@@ -2,7 +2,7 @@
 // AppShell 布局框架 —— 《晋·信》
 // ============================================================
 
-import { useState, createContext, useContext, useCallback, useEffect, useRef } from 'react';
+import { useState, createContext, useContext, useCallback, useEffect } from 'react';
 import { useGameState } from '../../hooks/useGameState';
 import { useAuth } from '../../hooks/useAuth';
 import { useRestartGame } from '../../App';
@@ -24,7 +24,8 @@ type NavView = 'game' | 'branches' | 'staff' | 'logs';
 const NavContext = createContext<{
   view: NavView;
   setView: (v: NavView) => void;
-}>({ view: 'game', setView: () => {} });
+  openGuide: () => void;
+}>({ view: 'game', setView: () => {}, openGuide: () => {} });
 
 export function useNav() {
   return useContext(NavContext);
@@ -33,9 +34,9 @@ export function useNav() {
 // ---- Header ----
 
 function Header() {
-  const { state, execute, save, saveError, exportCurrent } = useGameState();
-  const { user, logout } = useAuth();
-  const { setView } = useNav();
+  const { state, execute, save, saveError, exportCurrent, writable } = useGameState();
+  const { user, logout, sessionError, retrySession } = useAuth();
+  const { setView, openGuide } = useNav();
   const { toast } = useToast();
   const { date } = state;
   const restartGame = useRestartGame();
@@ -55,7 +56,7 @@ function Header() {
     }
   }, [restartGame]);
 
-  const handleLogout = () => { if (save()) logout(); };
+  const handleLogout = () => { if (!writable || save()) logout(); };
   const handleEndGame = () => setShowEndings(v => !v);
   const chooseEnding = async (ending: GameOverType) => {
     if (await showConfirm({ title: '结束经营', message: '确定选择「' + endingNames[ending] + '」吗？', confirmText: '结算', danger: true })) {
@@ -73,16 +74,18 @@ function Header() {
       </div>
       <div className="app-header__actions">
         <span className="app-header__user">大掌柜：{user}</span>
-        <button className="btn btn--sm" onClick={handleSave}>
+        <button className="btn btn--sm" disabled={!writable} onClick={handleSave}>
           💾 存档
         </button>
         <button className="btn btn--sm" onClick={exportCurrent}>导出存档</button>
-        <button className="btn btn--sm" onClick={handleNewGame}>
+        <button className="btn btn--sm" onClick={openGuide}>教程</button>
+        <button className="btn btn--sm" disabled={!writable} onClick={handleNewGame}>
           新局
         </button>
         <button
           className="btn btn--sm btn--danger"
           onClick={handleEndGame}
+          disabled={!writable}
           style={{ fontWeight: 700 }}
           title="结算当前结局"
         >
@@ -96,6 +99,7 @@ function Header() {
         {eligibleEndings(state).map(ending => <button key={ending} className="btn btn--sm" onClick={() => chooseEnding(ending)}>{endingNames[ending]}</button>)}
         <button className="btn btn--sm" onClick={() => setShowEndings(false)}>继续经营</button>
       </div>}
+      {sessionError && <p role="status">{sessionError} <button className="btn btn--sm" onClick={retrySession}>重试验证</button></p>}
       {saveError && <div role="alert" className="form-error">{saveError} <button className="btn btn--sm" onClick={exportCurrent}>导出当前进度</button></div>}
     </header>
   );
@@ -103,12 +107,12 @@ function Header() {
 
 // ---- Sidebar ----
 
-function Sidebar() {
+function Sidebar({ expanded }: { expanded: boolean }) {
   const { state } = useGameState();
   const { view, setView } = useNav();
   const { resources, branches } = state;
-  const [bgmVolume, setBgmVolume] = useState(0.4);
-  const [bgmMuted, setBgmMuted] = useState(false);
+  const [bgmVolume, setBgmVolume] = useState(() => audioManager.volume);
+  const [bgmMuted, setBgmMuted] = useState(() => audioManager.muted);
 
   const totalSilver = resources.silver.totalSilver.toLocaleString();
   const hqSilver = resources.silver.headquarters.toLocaleString();
@@ -125,7 +129,7 @@ function Sidebar() {
   })();
 
   return (
-    <aside className="app-sidebar">
+    <aside className={`app-sidebar ${expanded ? 'mobile-expanded' : ''}`}>
       <div className="sidebar-section">
         <h3>库银</h3>
         <div className="sidebar-section__value">{totalSilver} 两</div>
@@ -261,37 +265,50 @@ function MainPanel({ children }: { children: React.ReactNode }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { state } = useGameState();
   const [view, setView] = useState<NavView>('game');
-  const audioStarted = useRef(false);
-
-  // 首次挂载时自动启动背景音乐（需用户交互后才能播放）
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [guideCount, setGuideCount] = useState(0);
+  const openGuide = () => setGuideCount(count => count + 1);
   useEffect(() => {
-    if (!audioStarted.current) {
-      audioStarted.current = true;
-      // 延迟 500ms 确保 AudioContext 在用户交互上下文中初始化
-      const timer = setTimeout(() => {
-        audioManager.startPlay('gameplay');
-      }, 500);
-      return () => clearTimeout(timer);
-    }
+    const start = () => { void audioManager.startPlay().catch(() => {}); };
+    window.addEventListener('pointerdown', start);
+    window.addEventListener('keydown', start);
+    return () => {
+      window.removeEventListener('pointerdown', start);
+      window.removeEventListener('keydown', start);
+      audioManager.stop();
+    };
   }, []);
+  useEffect(() => {
+    audioManager.setTheme(state.phase === 'event' ? 'crisis' : state.phase === 'game_over' ? 'victory' : 'gameplay');
+  }, [state.phase]);
 
   // 游戏结束时简化为全屏面板
   if (state.phase === 'game_over') {
     return (
-      <NavContext.Provider value={{ view, setView }}>
+      <NavContext.Provider value={{ view, setView, openGuide }}>
         <main className="app-main">{children}</main>
       </NavContext.Provider>
     );
   }
 
   return (
-    <NavContext.Provider value={{ view, setView }}>
+    <NavContext.Provider value={{ view, setView, openGuide }}>
       <div className="app-shell">
         <Header />
-        <Sidebar />
+        <div className="mobile-toolbar">
+          <div className="mobile-status"><strong>{state.resources.silver.totalSilver.toLocaleString()} 两</strong><span>信誉 {state.resources.reputation}</span></div>
+          <nav aria-label="经营导航">
+            <button className="btn btn--sm" aria-pressed={view === 'game'} onClick={() => setView('game')}>经营</button>
+            <button className="btn btn--sm" aria-pressed={view === 'branches'} onClick={() => setView('branches')}>分号</button>
+            <button className="btn btn--sm" aria-pressed={view === 'staff'} onClick={() => setView('staff')}>伙友</button>
+            <button className="btn btn--sm" aria-pressed={view === 'logs'} onClick={() => setView('logs')}>日志</button>
+            <button className="btn btn--sm" aria-expanded={sidebarExpanded} onClick={() => setSidebarExpanded(v => !v)}>详情</button>
+          </nav>
+        </div>
+        <Sidebar expanded={sidebarExpanded} />
         <MainPanel>{children}</MainPanel>
       </div>
-      <NewPlayerGuide />
+      <NewPlayerGuide reopenCount={guideCount} />
     </NavContext.Provider>
   );
 }

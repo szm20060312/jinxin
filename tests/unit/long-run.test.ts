@@ -13,6 +13,7 @@ it.each(['normal', 'hard'] as const)('真实经营命令连续走完28季 (%s)',
   expect(result.state.phase).toBe('morning');
   expect(result.state.annualHistory.every(a => a.complete)).toBe(true);
   expect(result.steady).toBe(true);
+  if (result.retirementState) expect(applyCommand(result.retirementState, { type: 'end', ending: 'graceful_exit' })).toMatchObject({ ok: true, state: { phase: 'game_over', endingType: 'graceful_exit' } });
   expect(applyCommand(result.state, { type: 'end', ending: 'steady_hand' })).toMatchObject({ ok: true, state: { phase: 'game_over', endingType: 'steady_hand' } });
 });
 
@@ -28,4 +29,10 @@ it('正常退出、信誉失败和库银失败均可由真实命令触发', () =
   const empty = refreshTotalSilver({ ...state, resources: { ...state.resources, silver: { headquarters: 0, hankou: 0, zhangjiakou: 0, inTransit: 0, totalSilver: 0, externalDeposits: 0 } } });
   expect(applyCommand(empty, { type: 'prepare' })).toMatchObject({ ok: true, state: { endingType: 'bankrupt', phase: 'game_over' } });
   expect(applyCommand({ ...state, resources: { ...state.resources, reputation: 0 } }, { type: 'prepare' })).toMatchObject({ ok: true, state: { endingType: 'disgraced', phase: 'game_over' } });
+});
+
+it('经营满七年实际年终退隐', () => {
+  const result = play(8, 'normal', 'steady', 28);
+  expect(result.retirementState).toBeDefined();
+  expect(applyCommand(result.retirementState!, { type: 'end', ending: 'graceful_exit' })).toMatchObject({ ok: true, state: { phase: 'game_over', endingType: 'graceful_exit' } });
 });

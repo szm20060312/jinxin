@@ -3,8 +3,9 @@
 // ============================================================
 
 import type { MorningBrief, GameState } from '../types';
-import { SEASON_NAMES } from '../data/constants';
+import { CIPHER_SAFE_MONTHS, SEASON_NAMES } from '../data/constants';
 import { calcReserveRatio, getReserveHealth, getInTransitRisk } from './resources';
+import { ownedSilver } from './gameState';
 import { random, pickRandom, pickNRandom } from '../utils/random';
 
 // ---- 简报模板 ----
@@ -154,13 +155,13 @@ const BRIEF_TEMPLATES: BriefTemplate[] = [
     title: '密押到期提醒',
     genDescription: (s) => {
       const used = s.cipher.monthsUsed;
-      const safe = s.cipher.current === 'basic' ? 12 : s.cipher.current === 'standard' ? 9 : 6;
-      const remaining = safe - used;
+      const safe = CIPHER_SAFE_MONTHS[s.cipher.current];
+      const remaining = Math.max(0, safe - used);
       return `当前密押方案「${s.cipher.current}」已使用 ${used} 个月，安全期限仅剩 ${remaining} 个月。` +
         (remaining <= 3 ? ' 建议尽快更换！' : '');
     },
     condition: (s) => {
-      const safe = s.cipher.current === 'basic' ? 12 : s.cipher.current === 'standard' ? 9 : 6;
+      const safe = CIPHER_SAFE_MONTHS[s.cipher.current];
       return s.cipher.monthsUsed >= safe * 0.5;
     },
   },
@@ -229,7 +230,7 @@ export function generateMorningBriefs(state: GameState): MorningBrief[] {
     endingWarning = '🚨 库银见底！仅剩 ' + (totalSilver / 10_000).toFixed(1) + ' 万两——再不逆转，票号将无力回天。';
   } else if (rep < 15 && rep > 0) {
     endingWarning = '🚨 信誉濒临破产！商界对贵号信心动摇，再不振作恐晚节不保。';
-  } else if (totalSilver >= 1_000_000 && year >= 1814) {
+  } else if (ownedSilver(state) >= 1_000_000 && year >= 1814) {
     endingWarning = '🌟 库银已逼近金玉满堂之数……再加一把劲，富甲天下指日可待！';
   } else if (state.completedQuarters >= 16 && state.completedQuarters < 20) {
     endingWarning = '⏳ 五年之期将至。这一年，不求有功，但求无过——满五年可领取守成结局，也可以继续经营。';

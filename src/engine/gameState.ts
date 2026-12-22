@@ -38,8 +38,8 @@ export function createInitialState(difficulty: Difficulty = 'normal', seed = Mat
 
   const initialState: GameState = {
     financialEntries: [], quarterlyRecords: [], transferOrders: [], officialRemittance: null,
-    operatingDebt: 0, emergencyLoan: 0, riskThisQuarter: false, historyStartQuarter: 0, routeRisk: 'normal', quarterActions: [], marketBoost: 0, guildDebt: 0, guildDebtDue: 0,
-    gameId, revision: 0, randomSeed: seed, completedQuarters: 0,
+    operatingDebt: 0, emergencyLoan: 0, riskThisQuarter: false, historyStartQuarter: 0, routeRisk: 'normal', quarterActions: [], marketBoost: 0, farmLoan: null, summerPrecaution: false, guildDebt: 0, guildDebtDue: 0,
+    gameId, revision: 0, committedCommandId: null, randomSeed: seed, completedQuarters: 0,
     selections: {}, eventReturn: 'morning', annualStep: 1,
     auditResults: {}, annualHistory: [], staffChoices: {}, recruitmentCandidate: null,
     guideCompleted: false, lastGuaranteeSeason: 0,
@@ -103,12 +103,17 @@ function createInitialCipher(): CipherState {
 }
 
 
+/** 净自有银排除仍须偿还的短期融资及欠款。 */
+export function ownedSilver(state: GameState): number {
+  return state.resources.silver.totalSilver - state.emergencyLoan - state.guildDebt - state.operatingDebt;
+}
+
 export function eligibleEndings(state: GameState): GameOverType[] {
   if (state.resources.reputation <= 0) return ['disgraced'];
   if (state.resources.silver.totalSilver <= 0) return ['bankrupt'];
   const endings: GameOverType[] = ['early_exit'];
   if (state.completedQuarters >= 20) endings.push('steady_hand');
-  if (state.completedQuarters >= 28 && state.resources.silver.totalSilver >= 1_200_000) endings.push('golden_age');
+  if (state.completedQuarters >= 28 && ownedSilver(state) >= 1_200_000) endings.push('golden_age');
   if (state.completedQuarters >= 28 && state.resources.reputation >= 85 &&
       state.phase === 'annual' && state.annualStep === 4) endings.push('graceful_exit');
   return endings;

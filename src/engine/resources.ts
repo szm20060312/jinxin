@@ -52,10 +52,10 @@ export function getReserveWarning(silver: SilverState): string | null {
  * 获取分号可用于放款的资金（留足准备金后的余额）
  */
 export function getLendableSilver(state: GameState, branchId: BranchId): number {
-  const branch = state.branches[branchId];
+  const balance = state.resources.silver[branchId];
   // 分号必须保留自身资产的 15% 作为准备金
-  const minReserve = branch.silver * MIN_RESERVE_RATIO;
-  const available = branch.silver - minReserve;
+  const minReserve = balance * MIN_RESERVE_RATIO;
+  const available = balance - minReserve;
 
   // 受季度放款上限约束
   return Math.min(available, state.pricing.loanLimit);

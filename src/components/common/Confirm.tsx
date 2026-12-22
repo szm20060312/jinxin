@@ -4,7 +4,7 @@
 // 替代原生 confirm()，提供一致的古风视觉
 // ============================================================
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 
 interface ConfirmOptions {
   title: string;
@@ -38,44 +38,60 @@ export async function showConfirm(opts: ConfirmOptions): Promise<boolean> {
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<ConfirmState | null>(null);
+  const pending = useRef<ConfirmState | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const show = useCallback((opts: ConfirmOptions): Promise<boolean> => {
     return new Promise(resolve => {
       const id = ++confirmId;
-      setState({ id, ...opts, resolve });
+      pending.current?.resolve(false);
+      pending.current = { id, ...opts, resolve };
+      setState(pending.current);
     });
   }, []);
 
   // BUG-020 修复：在 effect 中注册全局，避免 render 阶段副作用
   useEffect(() => {
     globalSetState = show;
-    return () => { globalSetState = null; };
+    return () => { globalSetState = null; pending.current?.resolve(false); pending.current = null; };
   }, [show]);
 
-  const handleConfirm = useCallback(() => {
-    if (state) {
-      state.resolve(true);
-      setState(null);
-    }
-  }, [state]);
+  const close = useCallback((accepted: boolean) => {
+    pending.current?.resolve(accepted);
+    pending.current = null;
+    setState(null);
+  }, []);
+  const handleConfirm = () => close(true);
+  const handleCancel = () => close(false);
 
-  const handleCancel = useCallback(() => {
-    if (state) {
-      state.resolve(false);
-      setState(null);
-    }
-  }, [state]);
+  useEffect(() => {
+    if (!state) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button');
+    buttons?.[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); close(false); }
+      if (event.key === 'Tab' && buttons?.length) {
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
+  }, [state, close]);
 
   return (
     <>
       {children}
       {state && (
         <div className="confirm-overlay" onClick={handleCancel}>
-          <div className="confirm-dialog" onClick={e => e.stopPropagation()}>
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="confirm-dialog" onClick={e => e.stopPropagation()}>
             <div className="confirm-dialog__icon">
               {state.danger ? '⚠️' : '📋'}
             </div>
-            <h3 className="confirm-dialog__title">{state.title}</h3>
+            <h3 id="confirm-title" className="confirm-dialog__title">{state.title}</h3>
             <p className="confirm-dialog__message">{state.message}</p>
             <div className="confirm-dialog__actions">
               <button className="btn" onClick={handleCancel}>

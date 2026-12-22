@@ -33,6 +33,18 @@ function validateState(state: GameState): boolean {
   return ['normal', 'hard'].includes(state.difficulty);
 }
 
+function normalizeLegacyMoney(state: GameState): GameState {
+  const accounts = ['headquarters', 'hankou', 'zhangjiakou', 'inTransit'] as const;
+  const silver = { ...state.resources.silver };
+  const originalTotal = accounts.reduce((sum, account) => sum + silver[account], 0);
+  const order = [...accounts].sort((a, b) => (silver[b] - Math.floor(silver[b])) - (silver[a] - Math.floor(silver[a])));
+  for (const account of accounts) silver[account] = Math.floor(silver[account]);
+  const remainder = Math.round(originalTotal) - accounts.reduce((sum, account) => sum + silver[account], 0);
+  for (let i = 0; i < remainder; i++) silver[order[i]]++;
+  silver.externalDeposits = Math.round(silver.externalDeposits);
+  return refreshTotalSilver({ ...state, resources: { ...state.resources, silver } });
+}
+
 export function parseSave(raw: string, signature?: string | null): LoadResult {
   try {
     const save = JSON.parse(raw) as SaveData & { secureVersion?: boolean; signature?: string; rulesVersion?: string };
@@ -58,23 +70,24 @@ export function parseSave(raw: string, signature?: string | null): LoadResult {
       });
       if (!Array.isArray(migrated.financialEntries) || !Array.isArray(migrated.quarterlyRecords) ||
           !Array.isArray(migrated.transferOrders)) return { kind: 'blocked', raw, reason: '存档账务记录异常。' };
-      return { kind: 'ready', state: migrated, raw, legacy };
+      return { kind: 'ready', state: legacy ? normalizeLegacyMoney(migrated) : migrated, raw, legacy };
     }
     const seed = legacySeed(raw);
     const defaults = createInitialState(state.difficulty, seed, 'legacy-' + seed);
     const oldAnnual = state.phase === 'annual' && state.annualLedger;
     const completedQuarters = (state.date.year - 1808) * 4 + state.date.season - 1;
     // 旧版年终进度未持久化，无法可靠确定哪些费用已扣，保留原档并停止重复入账。
-    if (oldAnnual || state.phase === 'simulating') {
-      return { kind: 'blocked', raw, reason: '旧存档位于未记录结算步骤的年终或模拟中。可保留原档并从当前余额继续。' };
+    const unknownEvent = state.phase === 'event' && !state.eventQueue?.length;
+    if (oldAnnual || state.phase === 'simulating' || unknownEvent) {
+      return { kind: 'blocked', raw, reason: '旧存档缺少年终、模拟或事件处理步骤。可保留原档并从当前余额继续。' };
     }
     const migrated = refreshTotalSilver({
       ...defaults, ...state, gameId: defaults.gameId, revision: 0, randomSeed: seed, completedQuarters,
-      annualLedger: null, annualHistory: [], historyStartQuarter: completedQuarters, selections: {}, pendingDecisions: [], eventQueue: [],
+      annualLedger: null, annualHistory: [], historyStartQuarter: completedQuarters, selections: {}, pendingDecisions: [], eventQueue: state.phase === 'event' ? state.eventQueue : [],
       eventReturn: 'morning', annualStep: 1, auditResults: {}, staffChoices: {}, recruitmentCandidate: null,
       guideCompleted: true, triggeredEventIds: state.triggeredEventIds ?? [], unlockedAchievements: state.unlockedAchievements ?? [],
     });
-    return { kind: 'ready', state: migrated, raw, legacy };
+    return { kind: 'ready', state: normalizeLegacyMoney(migrated), raw, legacy };
   } catch {
     return { kind: 'blocked', raw, reason: '存档无法解析。' };
   }
@@ -145,7 +158,7 @@ export function archiveSave(username: string, storage: Storage = localStorage): 
 
 export function recoverLegacy(username: string, raw: string, storage: Storage = localStorage): void {
   const data = JSON.parse(raw) as SaveData;
-  if (data.version !== '0.1.0' || !validateState(data.state) || !['annual', 'simulating'].includes(data.state.phase)) {
+  if (data.version !== '0.1.0' || !validateState(data.state) || !['annual', 'simulating', 'event'].includes(data.state.phase)) {
     throw new Error('此存档无法从当前余额恢复。');
   }
   const key = saveKey(username);

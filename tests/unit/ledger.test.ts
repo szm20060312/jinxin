@@ -135,3 +135,106 @@ describe('S2 账务', () => {
     expect(eligibleEndings({ ...state, resources: { ...state.resources, reputation: 0 }})).toEqual(['disgraced']);
   });
 });
+
+it.each(['accept','split','decline'])('官银 %s 完整命令回放至次年', optionId => {
+  let state = createInitialState('normal', 100);
+  state.date = { year: 1808, season: 3, day: 1 };
+  state.completedQuarters = 2;
+  state.phase = 'event';
+  state.eventReturn = 'morning';
+  state.eventQueue = [STORY_OFFICIAL_SILVER];
+  state = restore(act(state, { type: 'resolveEvent', eventId: STORY_OFFICIAL_SILVER.id, optionId }));
+  for (let count = 0; count < 40; count++) {
+    if (state.completedQuarters >= 6 && state.phase === 'morning') break;
+    if (state.phase === 'morning') state = act(state, { type: 'beginQuarter' });
+    else if (state.phase === 'event') {
+      const event = state.eventQueue[0];
+      const option = event.options.find(o => canAffordEffects(state, o.effects));
+      state = act(state, { type: 'resolveEvent', eventId: event.id, optionId: option?.id ?? '__unaffordable' });
+    } else if (state.phase === 'quarterly') {
+      const fund = state.pendingDecisions.find(d => d.id === 'silver_ops')!;
+      const support = fund.options.find(o => o.id === 'official_funding' && !o.disabled);
+      if (support) state = act(state, { type: 'select', decisionId: fund.id, optionId: support.id });
+      state = act(state, { type: 'settleQuarter' });
+    } else if (state.phase === 'annual') {
+      if (state.annualStep === 1) {
+        for (let i = 0; i < state.annualLedger!.discrepancies.length; i++) if (!state.auditResults[String(i)]) state = act(state, { type: 'audit', index: i, investigate: false });
+        state = act(state, { type: 'finishAudit' });
+      } else if (state.annualStep === 2) state = act(state, { type: 'dividend', planId: 'div_reserve' });
+      else if (state.annualStep === 3) state = act(state, { type: 'finishStaff' });
+      else state = act(state, { type: 'plan', directive: 'consolidate' });
+    } else throw new Error('异常终局');
+    state = restore(state);
+  }
+  expect(state.completedQuarters).toBe(6);
+  expect(state.annualHistory).toHaveLength(1);
+  if (optionId === 'decline') expect(state.officialRemittance).toBeNull();
+  else {
+    expect(state.officialRemittance!.paid).toBe(200000);
+    expect(state.officialRemittance!.fees).toBe(4000);
+    expect(state.officialRemittance!.escrow).toBe(0);
+  }
+  expect(state.financialEntries.reduce((sum, e) => sum + e.cashChange, 0)).toBe(state.resources.silver.totalSilver - 770000);
+});
+
+it('查账一次扣 1500 两，已处理不可重复，分红基数减少', () => {
+  let state = createInitialState('normal', 2);
+  state.phase = 'annual';
+  state.date = { year: 1809, season: 1, day: 1 };
+  state.annualLedger = { year: 1808, branchReports: [], totalProfit: 10000, totalLoss: 0,
+    discrepancies: [{ branchId: 'hankou', amount: 3000, explanation: '待查', actualReason: '商路费' }] };
+  state = act(state, { type: 'audit', index: 0, investigate: true });
+  expect(state.resources.silver.headquarters).toBe(498500);
+  expect(state.annualLedger!.totalProfit).toBe(8500);
+  expect(state.auditResults['0']).toBe('investigated');
+  expect(applyCommand(state, { type: 'audit', index: 0, investigate: true }).ok).toBe(false);
+});
+
+it('调拨绕道延迟一季后到达，全程现金守恒', () => {
+  let state = createInitialState('normal', 5);
+  state.phase = 'quarterly';
+  state.routeRisk = 'delay';
+  state = act(state, { type: 'prepare' });
+  state = act(state, { type: 'select', decisionId: 'silver_ops', optionId: 'send_hankou' });
+  const autumn = act(state, { type: 'settleQuarter' });
+  expect(autumn.transferOrders[0].status).toBe('pending');
+  expect(autumn.resources.silver.inTransit).toBe(30000);
+  verifyCash(state, autumn);
+  let next = { ...autumn, phase: 'quarterly' as const, eventQueue: [], pendingDecisions: [] };
+  next = act(next, { type: 'prepare' }) as typeof next;
+  const arrived = act(next, { type: 'settleQuarter' });
+  expect(arrived.transferOrders[0].status).toBe('arrived');
+  expect(arrived.resources.silver.inTransit).toBe(0);
+  verifyCash(next, arrived);
+});
+
+it('途中损失有独立现金流，而非凭空新增或丢失余额', () => {
+  let state = createInitialState('normal', 9);
+  state.phase = 'quarterly';
+  state.routeRisk = 'loss';
+  state = act(state, { type: 'prepare' });
+  state = act(state, { type: 'select', decisionId: 'silver_ops', optionId: 'send_hankou' });
+  const next = act(state, { type: 'settleQuarter' });
+  expect(next.transferOrders[0].lost).toBe(1500);
+  expect(next.financialEntries.some(e => e.category === 'transfer' && e.cashChange === -1500)).toBe(true);
+  verifyCash(state, next);
+});
+
+it('低忠诚潜逃时人员、资产、风险和日志同步提交', () => {
+  let found = false;
+  for (let seed = 1; seed < 200 && !found; seed++) {
+    let state = createInitialState('normal', seed);
+    const clerk = state.staff.find(s => s.role === 'clerk' && s.stationedAt !== null)!;
+    state.staff = state.staff.map(s => s.id === clerk.id ? { ...s, loyalty: 0 } : s);
+    state.phase = 'quarterly';
+    state = act(state, { type: 'prepare' });
+    const next = act(state, { type: 'settleQuarter' });
+    if (next.staff.some(s => s.id === clerk.id)) continue;
+    expect(next.quarterlyRecords[0].risk).toBe(true);
+    expect(next.logs.join('\n')).toContain('携款潜逃');
+    expect(next.financialEntries.some(e => e.description === '伙友潜逃')).toBe(true);
+    verifyCash(state, next);
+    found = true;
+  }
+  expect(found).toBe(true);
+});

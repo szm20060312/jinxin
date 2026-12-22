@@ -33,8 +33,15 @@ export function operatingDate(state: GameState): GameDate {
   return state.date;
 }
 
-export function officialDue(state: GameState): number {
-  return state.officialRemittance?.installments.filter(i => i.quarter <= state.completedQuarters).reduce((sum, i) => sum + i.remaining, 0) ?? 0;
+export function officialDue(state: GameState, quarter = state.completedQuarters): number {
+  return state.officialRemittance?.installments.filter(i => i.quarter <= quarter).reduce((sum, i) => sum + i.remaining, 0) ?? 0;
+}
+
+export function officialCoverage(state: GameState, quarter = state.completedQuarters): number {
+  const recoverable = state.officialRemittance?.receivables.filter(r => r.quarter <= quarter).reduce((sum, r) => sum + r.amount, 0) ?? 0;
+  const arriving = state.transferOrders.filter(order => order.status === 'pending' && order.target === 'hankou' && order.arrivalQuarter <= quarter)
+    .reduce((sum, order) => sum + order.amount - (order.lost ?? 0), 0);
+  return state.resources.silver.hankou + recoverable + arriving;
 }
 
 export function acceptOfficial(state: GameState, split: boolean): GameState {

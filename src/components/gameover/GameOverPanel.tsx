@@ -89,7 +89,7 @@ const ENDING_CONFIGS: Record<GameOverType, EndingConfig> = {
 // ================================================================
 
 export function GameOverPanel() {
-  const { state } = useGameState();
+  const { state, save, saveError, exportCurrent, writable } = useGameState();
   const { user } = useAuth();
   const restartGame = useRestartGame();
 
@@ -158,8 +158,8 @@ export function GameOverPanel() {
             <strong style={{ color: state.difficulty === 'hard' ? 'var(--color-loss)' : 'var(--color-ink)' }}>
               {state.difficulty === 'hard' ? '⚔️ 困难' : '📜 普通'}
             </strong>
-            &nbsp;· 历时 {state.date.year - 1808} 年 ·
-            总号存银 {state.resources.silver.totalSilver.toLocaleString()} 两 ·
+            &nbsp;· 已经营 {state.completedQuarters} 季 ·
+            总库银 {state.resources.silver.totalSilver.toLocaleString()} 两 ·
             信誉 {state.resources.reputation}
           </p>
         </div>
@@ -179,6 +179,14 @@ export function GameOverPanel() {
           </p>
         </div>
 
+        {state.annualHistory.length > 0 && <div className="game-over__logs">
+          <h3>历年账目</h3>
+          {state.annualHistory.slice().reverse().map(ledger => <p key={ledger.year}>{ledger.year} 年 · 净利润 {ledger.totalProfit.toLocaleString()} 两{ledger.complete ? '' : '（历史不完整）'}</p>)}
+        </div>}
+        <p>未偿本金与欠款 {(state.emergencyLoan + state.guildDebt + state.operatingDebt).toLocaleString()} 两</p>
+        {saveError && <p role="alert">{saveError}</p>}
+        <button className="btn btn--sm" disabled={!writable} onClick={save}>重试保存</button>
+        <button className="btn btn--sm" onClick={exportCurrent}>导出终局存档</button>
         {/* 经营回顾 */}
         <div className="game-over__logs">
           <h3>📋 经营回顾</h3>
@@ -202,7 +210,7 @@ export function GameOverPanel() {
         <div className="game-over__actions">
           <button
             className="btn btn--primary btn--lg"
-            onClick={handleRestart}
+            disabled={!writable} onClick={handleRestart}
             style={{
               background: tone.accent,
               borderColor: tone.accent,

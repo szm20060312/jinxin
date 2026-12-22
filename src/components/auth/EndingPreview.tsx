@@ -3,7 +3,6 @@
 // 玩家正式开始前展示所有结局及达成条件
 // ============================================================
 
-import { useRef, useState, useCallback, useEffect } from 'react';
 import type { GameOverType, Difficulty } from '../../types';
 
 interface EndingCard {
@@ -37,7 +36,7 @@ const ENDINGS: EndingCard[] = [
     name: '金玉满堂',
     category: 'victory',
     description: '汇通天下，库银盈仓。朝野上下无不知「晋·信」之名，大掌柜之名载入晋商百年史册。',
-    condition: '总库银 ≥ 120 万两，且年份 ≥ 1815（经营 7 年以上）',
+    condition: '自有总银 ≥ 120 万两，且完成至少 28 季',
     hint: '稳扎稳打，提高汇兑量与利润率。汉口/张家口两翼齐飞。',
   },
   {
@@ -45,7 +44,7 @@ const ENDINGS: EndingCard[] = [
     name: '守成之主',
     category: 'victory',
     description: '五年风雨如一，虽无惊世之举，却守住了先人基业。平遥老号灯火不灭，便是最大的功德。',
-    condition: '年份 ≥ 1813（坚持经营 5 年不倒）',
+    condition: '经营满 20 季，可结算或继续经营',
     hint: '不求暴富，只求不崩。风雨飘摇时宁可收缩战线。',
   },
   {
@@ -53,7 +52,7 @@ const ENDINGS: EndingCard[] = [
     name: '急流勇退',
     category: 'special',
     description: '盛极而思退，东家再三挽留，大掌柜拱手告别。携一世清名，归养林泉。',
-    condition: '信誉 ≥ 85（金字招牌），且年份 ≥ 1815，可在年终主动退隐',
+    condition: '信誉 ≥ 85，完成至少 28 季，可在年终主动退隐',
     hint: '功成而不居，天之道也。巅峰时机方显智慧。',
   },
   {
@@ -78,30 +77,6 @@ interface Props {
 }
 
 export function EndingPreview({ difficulty, onStart }: Props) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [hasScrolled, setHasScrolled] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    const progress = scrollHeight - clientHeight > 0
-      ? scrollTop / (scrollHeight - clientHeight)
-      : 1;
-    setScrollProgress(progress);
-    if (progress >= 0.85) setHasScrolled(true);
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (el.scrollHeight <= el.clientHeight) {
-      setHasScrolled(true);
-      setScrollProgress(1);
-    }
-  }, []);
-
   return (
     <div
       style={{
@@ -150,8 +125,6 @@ export function EndingPreview({ difficulty, onStart }: Props) {
         </div>
 
         <div
-          ref={scrollRef}
-          onScroll={handleScroll}
           style={{
             flex: 1,
             overflowY: 'auto',
@@ -202,35 +175,22 @@ export function EndingPreview({ difficulty, onStart }: Props) {
           <div style={{ height: 8, flexShrink: 0 }} />
         </div>
 
-        <div style={{ height: 3, background: 'rgba(196,184,154,0.3)', borderRadius: 2, marginTop: 10, flexShrink: 0, overflow: 'hidden' }}>
-          <div style={{
-            height: '100%', width: `${Math.round(scrollProgress * 100)}%`,
-            background: hasScrolled ? 'var(--color-profit)' : 'var(--color-gold)',
-            borderRadius: 2, transition: 'width 0.15s ease, background 0.3s',
-          }} />
-        </div>
-
         <div style={{ flexShrink: 0, paddingTop: 12, textAlign: 'center' }}>
           <button
             onClick={onStart}
-            disabled={!hasScrolled}
             style={{
               width: '100%', padding: '14px 0', fontSize: '1.05rem', fontWeight: 700,
               fontFamily: 'var(--font-body)',
-              color: hasScrolled ? 'var(--color-paper)' : 'var(--color-ink-muted)',
-              background: hasScrolled ? 'var(--color-red-seal)' : 'rgba(196,184,154,0.35)',
+              color: 'var(--color-paper)',
+              background: 'var(--color-red-seal)',
               border: 'none', borderRadius: 10,
-              cursor: hasScrolled ? 'pointer' : 'not-allowed',
+              cursor: 'pointer',
               letterSpacing: '0.12em', transition: 'all 0.25s',
             }}
           >
-            {hasScrolled ? '开始游戏' : '↓ 翻阅结局后方可开始'}
+            开始游戏
           </button>
-          {!hasScrolled && (
-            <p style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: 6 }}>
-              请向下阅览全部结局
-            </p>
-          )}
+
         </div>
       </div>
     </div>

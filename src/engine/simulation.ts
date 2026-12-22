@@ -274,7 +274,7 @@ export function applySimulation(state: GameState, result: SimulationResult): Gam
     if (order.status === 'pending' && order.arrivalQuarter <= state.completedQuarters + 1) {
       const available = Math.min(transit.inTransit, order.amount);
       transit.inTransit -= available;
-      const lost = Math.min(available, order.lost ?? 0);
+      const lost = Math.min(available, state.summerPrecaution ? Math.round((order.lost ?? 0) * .5) : (order.lost ?? 0));
       transit[order.target] += available - lost;
       transportLoss += lost;
       order.status = 'arrived';
@@ -317,7 +317,7 @@ export function applySimulation(state: GameState, result: SimulationResult): Gam
     return { ...staff, monthsTrained: trained };
   });
   for (const traitor of next.staff.filter(s => s.role === 'clerk' && s.loyalty < 30 && s.stationedAt !== null)) {
-    if (random() >= .1) continue;
+    if (random() >= (state.summerPrecaution ? .05 : .1)) continue;
     const account = traitor.stationedAt!;
     const stolen = Math.round(next.resources.silver[account] * .15);
     const before = next;

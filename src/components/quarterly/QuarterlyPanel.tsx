@@ -8,6 +8,8 @@
 // ============================================================
 
 import { useGameState } from '../../hooks/useGameState';
+import { ownedSilver } from '../../engine/gameState';
+import { EffectSummary, signed } from '../common/EffectSummary';
 import { previewQuarter } from '../../engine/commands';
 import type { QuarterlyDecision, DecisionOption } from '../../types';
 
@@ -77,6 +79,7 @@ function DecisionCard({ decision, selectedIds, onSelect, index }: DecisionCardPr
           return (
             <button
               key={opt.id}
+              aria-pressed={isSelected}
               disabled={opt.disabled === true}
               title={opt.disabled ? (opt.disabledReason || '条件不满足') : undefined}
               className={`option-btn ${isSelected ? 'option-btn--selected' : ''} ${isDefault && !isSelected ? 'option-btn--default' : ''}`}
@@ -90,6 +93,7 @@ function DecisionCard({ decision, selectedIds, onSelect, index }: DecisionCardPr
               )}
               <span className="option-text">
                 <div>{opt.label}</div>
+                <EffectSummary effects={opt.effects} />
                 {opt.predictedImpact && (
                   <div className="option-impact">{opt.predictedImpact}</div>
                 )}
@@ -115,8 +119,8 @@ export function QuarterlyPanel() {
   const selections = state.selections;
   const selectedCount = Object.values(selections).filter(ids => ids.length > 0).length;
   let previewError = '';
-  let projectedSilver = state.resources.silver.totalSilver;
-  try { projectedSilver = previewQuarter(state).resources.silver.totalSilver; }
+  let projected = state;
+  try { projected = previewQuarter(state); }
   catch (error) { previewError = error instanceof Error ? error.message : '选择无法执行'; }
 
   const handleSelect = (decision: QuarterlyDecision, option: DecisionOption) => {
@@ -128,7 +132,7 @@ export function QuarterlyPanel() {
   return (
     <div className="phase-enter">
       <img
-        src="/img/banner-quarterly-hy.png"
+        src="/img/banner-quarterly-hy.webp"
         alt="季度决策"
         className="panel-banner"
         loading="lazy"
@@ -156,7 +160,14 @@ export function QuarterlyPanel() {
       ))}
 
       <div className="card" role="status">
-        {previewError || '决策后自有总银预计 ' + projectedSilver.toLocaleString() + ' 两（季度营收结算前）'}
+        {previewError ? <p className="text-loss">{previewError}</p> : <>
+          <h3>本季决策预览</h3>
+          <div className="action-grid">
+            {(['headquarters', 'hankou', 'zhangjiakou', 'inTransit'] as const).map((key, i) => <div key={key}><span className="text-muted">{['总号', '汉口', '张家口', '在途'][i]}</span><br/><strong>{projected.resources.silver[key].toLocaleString()} 两</strong><br/>{signed(projected.resources.silver[key] - state.resources.silver[key])} 两</div>)}
+          </div>
+          <p>净自有银 {ownedSilver(projected).toLocaleString()} 两 · 信誉 {projected.resources.reputation}</p>
+          <p className="text-muted">营收、运输抵达和随机风险将在季度结算时计算。</p>
+          </>}
       </div>
       {/* 底部确认栏 */}
       <div className="sticky-footer">

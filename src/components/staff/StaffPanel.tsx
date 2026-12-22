@@ -223,6 +223,10 @@ export function StaffPanel() {
                   <span>{s.talent}</span>
                 </div>
               </div>
+              {s.role === 'apprentice' && <p className="text-muted">培养 {s.monthsTrained}/36 个月</p>}
+              <button className="btn btn--sm" disabled={state.phase !== 'morning' || state.quarterActions.includes('training') || state.resources.silver.headquarters < 1000} onClick={() => execute({ type: 'train', staffId: s.id })}>
+                {s.role === 'apprentice' ? '专训 +3 月' : '专训能力 +3'} · 1,000 两
+              </button>
             </div>
           );
         })}
@@ -231,7 +235,7 @@ export function StaffPanel() {
       {filtered.length === 0 && (
         <div className="empty-state">
           <img
-            src="/img/empty-staff-hy.png"
+            src="/img/empty-staff-hy.webp"
             alt="无伙友"
             className="empty-state__image"
             loading="lazy"

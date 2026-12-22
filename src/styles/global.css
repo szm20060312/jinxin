@@ -131,12 +131,13 @@ body {
   background-color: var(--color-paper);
   /* 宣纸纹理 + 边缘浸染渐变，随页面自然滚动 */
   background-image:
-    url('/img/xuan-paper-hy.png'),
+    linear-gradient(rgba(250,246,238,.86), rgba(250,246,238,.86)),
+    url('/img/xuan-paper-hy.webp'),
     radial-gradient(ellipse at 50% 0%, rgba(122,31,0,0.04) 0%, transparent 70%),
     radial-gradient(ellipse at 50% 100%, rgba(122,31,0,0.025) 0%, transparent 70%);
-  background-size: cover, auto, auto;
-  background-position: center, center, center;
-  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-size: auto, 900px auto, auto, auto;
+  background-position: center, center, center, center;
+  background-repeat: no-repeat, repeat, no-repeat, no-repeat;
   background-attachment: scroll;
   line-height: 1.85;
   min-height: 100vh;
@@ -872,7 +873,7 @@ h4 { font-size: 1.15rem; }
   content: '';
   position: absolute;
   inset: 0;
-  background: url('/img/progress-bar-hy.png') center/cover repeat;
+  background: url('/img/progress-bar-hy.webp') center/cover repeat;
   border-radius: inherit;
   opacity: 0.3;
   mix-blend-mode: overlay;
@@ -896,14 +897,14 @@ h4 { font-size: 1.15rem; }
    ============================================================ */
 
 .theme-dark {
-  background-image: url('/img/dark-bg-hy.png');
+  background-image: url('/img/dark-bg-hy.webp');
   background-size: cover;
   background-position: center;
 }
 
 /* 遮罩层柔光背景 */
 .overlay-bg-texture {
-  background-image: url('/img/overlay-bg-hy.png');
+  background-image: url('/img/overlay-bg-hy.webp');
   background-size: cover;
   background-position: center;
   background-blend-mode: multiply;
@@ -915,7 +916,7 @@ h4 { font-size: 1.15rem; }
 
 .festive-bg {
   background-image:
-    url('/img/festival-bg-hy.png'),
+    url('/img/festival-bg-hy.webp'),
     linear-gradient(180deg, rgba(139,37,0,0.02) 0%, rgba(245,240,232,0.95) 100%);
   background-size: cover, auto;
   background-position: center top;
@@ -943,7 +944,7 @@ h4 { font-size: 1.15rem; }
   position: absolute;
   inset: 0;
   background:
-    url('/img/login-bg-hy.png') center/cover no-repeat,
+    url('/img/login-bg-hy.webp') center/cover no-repeat,
     linear-gradient(135deg, rgba(26,15,7,0.6) 0%, rgba(26,15,7,0.35) 50%, rgba(26,15,7,0.55) 100%);
   background-blend-mode: overlay;
   z-index: 0;
@@ -1577,4 +1578,50 @@ h4 { font-size: 1.15rem; }
   .login-card {
     max-width: 100%;
   }
+}
+
+/* 经营反馈与移动端导航 */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-sm);
+}
+.action-grid .btn { white-space: normal; justify-content: flex-start; text-align: left; }
+.effect-summary { display: block; color: var(--color-ink-light); font-size: .78rem; line-height: 1.55; margin-top: .25rem; }
+.season-note { color: var(--color-ink-light); border-left: 3px solid var(--color-gold); padding: .75rem 1rem; margin-bottom: 1rem; background: var(--color-paper); }
+.mobile-toolbar { display: none; }
+.app-main { min-width: 0; overflow-wrap: anywhere; }
+.app-header { flex-wrap: wrap; gap: .5rem; }
+.app-header__title { flex-wrap: wrap; }
+.app-header__actions { flex-wrap: wrap; align-items: center; }
+.ending-choices { display: flex; flex-wrap: wrap; gap: .4rem; width: 100%; }
+.save-import, .session-message { padding: 12px 20px; background: var(--color-paper); color: var(--color-ink); }
+.save-import input { max-width: 100%; }
+.btn:focus-visible, .option-btn:focus-visible, input:focus-visible {
+  outline: 3px solid var(--color-gold); outline-offset: 3px;
+}
+.option-btn[aria-pressed="true"], .mobile-toolbar button[aria-pressed="true"] {
+  border-color: var(--color-red-seal);
+}
+@media (max-width: 900px) {
+  .app-shell { margin-left: 0; grid-template-areas: "header" "toolbar" "sidebar" "main"; grid-template-rows: auto auto auto 1fr; grid-template-columns: minmax(0,1fr); }
+  .app-header { position: static; padding: .7rem 1rem; }
+  .app-header__title h1 { font-size: 1.6rem; }
+  .app-header__date { font-size: .85rem; }
+  .app-header__actions { gap: 5px; }
+  .app-header__actions .btn { padding: 6px 9px; }
+  .mobile-toolbar { grid-area: toolbar; display: grid; gap: .5rem; padding: .7rem 1rem; border-bottom: 1px solid var(--color-paper-border); background: var(--color-paper); }
+  .mobile-status { display:flex; justify-content:space-between; gap: 8px; font-size:.9rem; }
+  .mobile-toolbar nav { display:flex; gap: 6px; flex-wrap:wrap; }
+  .mobile-toolbar .btn { flex: 1 1 auto; justify-content: center; min-height: 40px; }
+  .app-sidebar { grid-area: sidebar; display:none; position:relative; width:100%; height:auto; padding:.5rem 1rem; }
+  .app-sidebar.mobile-expanded { display:flex; max-height:55vh; overflow-y:auto; }
+  .responsive-grid { grid-template-columns: minmax(0,1fr) !important; }
+  .app-main { padding: 1rem; }
+  .card, .option-btn, .btn { max-width:100%; overflow-wrap:anywhere; }
+  .card__title { flex-wrap: wrap; }
+  .guide-card, .confirm-dialog { width: calc(100% - 28px); max-width: 100%; max-height: 90dvh; overflow-y:auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

@@ -64,7 +64,7 @@ export function LoginPage() {
         {/* Logo */}
         <div className="login-logo">
           <img
-            src="/img/seal-stamp-hy.png"
+            src="/img/seal-stamp-hy.webp"
             alt="晋信印章"
             className="seal-stamp-img seal-stamp-img--lg"
             style={{ margin: '0 auto 12px' }}

@@ -1,7 +1,7 @@
 {
   "name": "jin-xin",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.3.0-rc.1",
   "description": "《晋·信》—— 模拟晋商票号经营的文字策略 Web 游戏",
   "type": "module",
   "scripts": {
@@ -14,7 +14,6 @@
     "balance": "vite-node scripts/balance.ts"
   },
   "dependencies": {
-    "pptxgenjs": "^4.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -23,8 +22,10 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "pptxgenjs": "^4.0.1",
     "typescript": "^5.5.3",
     "vite": "^5.4.0",
+    "vite-node": "^2.1.9",
     "vitest": "^2.1.9"
   }
 }

@@ -30,6 +30,7 @@ export function play(seed: number, difficulty: Difficulty, strategy: Strategy, s
   let minCash = initialSilver;
   let golden = false;
   let retired = false;
+  let retirementState: GameState | undefined;
   let steady = false;
   let iterations = 0;
   while (state.phase !== 'game_over' && iterations++ < seasons * 25) {
@@ -68,7 +69,7 @@ export function play(seed: number, difficulty: Difficulty, strategy: Strategy, s
       } else if (state.annualStep === 2) state = step(state, { type: 'dividend', planId: 'div_reserve' });
       else if (state.annualStep === 3) state = step(state, { type: 'finishStaff' });
       else {
-        retired ||= eligibleEndings(state).includes('graceful_exit');
+        if (eligibleEndings(state).includes('graceful_exit')) { retired = true; retirementState ??= state; }
         golden ||= eligibleEndings(state).includes('golden_age');
         steady ||= eligibleEndings(state).includes('steady_hand');
         state = step(state, { type: 'plan', directive: strategy === 'expansion' ? 'expand' : strategy === 'conservative' ? 'consolidate' : 'reputation' });
@@ -81,7 +82,7 @@ export function play(seed: number, difficulty: Difficulty, strategy: Strategy, s
   const cash = state.resources.silver.totalSilver;
   const journal = state.financialEntries.reduce((sum, entry) => sum + entry.cashChange, 0);
   if (cash - initialSilver !== journal) throw new Error('总银不守恒 seed=' + seed + ' ' + (cash - initialSilver) + ' != ' + journal);
-  return { state, cash, minCash, golden, retired, steady, failed: state.phase === 'game_over',
+  return { state, cash, minCash, golden, retired, retirementState, steady, failed: state.phase === 'game_over',
     delay: state.officialRemittance?.delayed ?? false, profit: state.financialEntries.reduce((sum, entry) => sum + entry.profit, 0) };
 }
 
