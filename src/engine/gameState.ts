@@ -38,7 +38,7 @@ export function createInitialState(difficulty: Difficulty = 'normal', seed = Mat
 
   const initialState: GameState = {
     financialEntries: [], quarterlyRecords: [], transferOrders: [], officialRemittance: null,
-    operatingDebt: 0, emergencyLoan: 0, riskThisQuarter: false, historyStartQuarter: 0,
+    operatingDebt: 0, emergencyLoan: 0, riskThisQuarter: false, historyStartQuarter: 0, routeRisk: 'normal', quarterActions: [], marketBoost: 0, guildDebt: 0, guildDebtDue: 0,
     gameId, revision: 0, randomSeed: seed, completedQuarters: 0,
     selections: {}, eventReturn: 'morning', annualStep: 1,
     auditResults: {}, annualHistory: [], staffChoices: {}, recruitmentCandidate: null,

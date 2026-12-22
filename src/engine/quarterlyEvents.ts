@@ -24,7 +24,7 @@ export function shouldTriggerQuarterlyEvent(state: GameState): boolean {
   // 信誉高不容易出事
   else if (rep > 80) probability = 0.18;
 
-  return chance(probability);
+  return chance(Math.min(.8, probability + (state.difficulty === 'hard' ? .1 : 0) + (state.date.season === 2 ? .08 : 0)));
 }
 
 /**
@@ -40,7 +40,7 @@ export function generateQuarterlyEvent(state: GameState): GameEvent | null {
     ...generateCrisisRecoveryEvents(state),
   ];
 
-  const eligible = pool.filter(event => checkEventCondition(state, event.condition));
+  const eligible = pool.filter(event => checkEventCondition(state, event.condition) && (event.id !== 'q_weather_block' || state.date.season === 4));
   return eligible.length ? pickRandom(eligible) : null;
 }
 
@@ -155,7 +155,7 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
       title: '🗡️ 商路截击',
       description:
         '急报！汉口至太原官道近日出现大股山贼，已劫了数家商队的货。' +
-        '本号在途白银一万二千两，若走此路凶多吉少。是绕道保银还是赶时间直行？',
+        '本季调拨计划若经过此路，凶多吉少。是绕道保银还是赶时间直行？',
       options: [
         {
           id: 'detour',
@@ -164,7 +164,7 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
             silver: { headquarters: -1_500 },
           },
           outcomeDescription:
-            '多走了十日，多花了千五百两盘缠，但白银安全抵达。小心驶得万年船。',
+            '本季新发运的银两多绕一季，安全抵达。',
         },
         {
           id: 'risk_it',
@@ -189,11 +189,11 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
           id: 'send_silver',
           text: '紧急调拨白银三万两支援张家口',
           effects: {
-            silver: { headquarters: -30_000, zhangjiakou: 27_000 },
+            silver: { headquarters: -30_000, inTransit: 27_000 },
             connections: { merchantGuild: 9 },
           },
           outcomeDescription:
-            '银两在大雪中艰难运送，十日后抵达。口外商人对本号雪中送炭之举赞不绝口。',
+            '扣去护运开销，二万七千两将于下一季抵达张家口。',
         },
         {
           id: 'wait_out',
@@ -202,7 +202,7 @@ function generateRouteEvents(_state: GameState): GameEvent[] {
             reputation: -3,
           },
           outcomeDescription:
-            '你判断雪不会太久。果然五日后放晴，但张家口分号这几日着实难熬。',
+            '新发运的银两将延后一季抵达，张家口仍须自行周转。',
         },
       ],
       condition: { yearsElapsed: [0, 15] },
@@ -601,7 +601,7 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
   }
 
   // 3) 民间高利贷（信誉<60 且总银<100k 时可用）
-  if (rep < 60 && state.resources.silver.totalSilver < 100_000) {
+  if (rep < 60 && state.resources.silver.totalSilver < 100_000 && state.emergencyLoan === 0) {
     events.push({
       id: 'crisis_loan_shark',
       type: 'crisis',
@@ -610,6 +610,7 @@ function generateCrisisRecoveryEvents(state: GameState): GameEvent[] {
       options: [
         {
           id: 'take_loan',
+          _crisisAction: 'loanShark',
           text: '借！五万两到手，管不了那么多',
           effects: {
             silver: { headquarters: 50_000 },

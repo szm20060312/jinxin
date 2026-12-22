@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: {
     baseURL: 'http://127.0.0.1:4178',
-    channel: 'chrome',
+    ...(process.env.CI ? {} : { channel: 'chrome' }),
     viewport: { width: 1280, height: 900 },
   },
   webServer: {

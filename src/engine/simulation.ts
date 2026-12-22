@@ -69,8 +69,8 @@ function calcBranchRemittanceVolume(
   const expansion = state.annualDirective === 'expand' ? 1.15 : 1;
   const seasonFactor = [1.05, .9, 1.25, 1.1][state.date.season - 1];
   const fee = branchId === 'hankou' ? state.pricing.hankouFee : state.pricing.zhangjiakouFee;
-  const feeDemand = Math.max(.2, Math.min(1.5, 3 / Math.max(fee, 1.5)));
-  const volume = baseVolume * reputationMultiplier * staffModifier * statusModifier * tierModifier * starBonus * expansion * seasonFactor * feeDemand;
+  const feeDemand = Math.max(.2, Math.min(1.5, Math.pow(3 / Math.max(fee, 1.5), .65)));
+  const volume = baseVolume * reputationMultiplier * staffModifier * statusModifier * tierModifier * starBonus * expansion * seasonFactor * feeDemand * (1 + state.marketBoost) * (state.difficulty === 'hard' ? .85 : 1);
   return Math.round(randomVariance(volume, 0.15));
 }
 
@@ -127,7 +127,7 @@ function calcLoanInterest(state: GameState): number {
   const actualLoaned = Math.min(totalLendable, state.pricing.loanLimit);
 
   // 放款利率一般是存款利率的 3~5 倍
-  const loanRate = Math.max(state.pricing.depositRate * 5, 10); // 最低 10% 年利率
+  const loanRate = Math.max(state.pricing.depositRate * 5, 10) * (state.date.season === 1 ? 1.10 : 1); // 最低 10% 年利率
   const quarterlyRate = loanRate / 100 / 4;
 
   return Math.round(actualLoaned * quarterlyRate);
@@ -197,7 +197,7 @@ export function simulateSeason(state: GameState): SimulationResult {
 
   // 4. 运营支出
   const baseExpenses = calcOperatingExpenses(state);
-  const otherExpenses = Math.round(baseExpenses * (state.annualDirective === 'expand' ? 1.2 : state.annualDirective === 'consolidate' ? .9 : 1)) - (state.emergencyLoan > 0 ? 3000 : 0);
+  const otherExpenses = Math.round(baseExpenses * (state.difficulty === 'hard' ? 1.15 : 1) * (state.annualDirective === 'expand' ? 1.2 : state.annualDirective === 'consolidate' ? .9 : 1)) - (state.emergencyLoan > 0 ? 3000 : 0);
 
   // 5. 在途银变动（基于汇兑业务量，10% 在途中）
   const newInTransit = 0;
@@ -256,7 +256,7 @@ export function applySimulation(state: GameState, result: SimulationResult): Gam
   const incurredDebt = remaining;
   next.operatingDebt += incurredDebt;
   if (incurredDebt > 0) next.riskThisQuarter = true;
-  next = recordCash(state, refreshTotalSilver(next), 'operations', '季度汇费、利息与运营支出', income.netIncome);
+  next = recordCash(state, refreshTotalSilver(next), 'operations', '季度汇费、利息与运营支出', income.netIncome, state.date, { revenue: totalIncome, expense: -income.depositExpense - income.otherExpenses });
   if (state.operatingDebt > 0) {
     const paid = Math.min(state.operatingDebt, next.resources.silver.headquarters);
     const before = next;
@@ -269,11 +269,14 @@ export function applySimulation(state: GameState, result: SimulationResult): Gam
   const beforeTransfer = next;
   const transfers = next.transferOrders.map(order => ({ ...order }));
   const transit = { ...next.resources.silver };
+  let transportLoss = 0;
   for (const order of transfers) {
     if (order.status === 'pending' && order.arrivalQuarter <= state.completedQuarters + 1) {
       const available = Math.min(transit.inTransit, order.amount);
       transit.inTransit -= available;
-      transit[order.target] += available;
+      const lost = Math.min(available, order.lost ?? 0);
+      transit[order.target] += available - lost;
+      transportLoss += lost;
       order.status = 'arrived';
     }
   }
@@ -283,8 +286,21 @@ export function applySimulation(state: GameState, result: SimulationResult): Gam
   transit.hankou += Math.round(generalArrival * .35);
   transit.zhangjiakou += Math.round(generalArrival * .30);
   transit.headquarters += generalArrival - Math.round(generalArrival * .35) - Math.round(generalArrival * .30);
-  next = recordCash(beforeTransfer, refreshTotalSilver({ ...next, transferOrders: transfers, resources: { ...next.resources, silver: transit } }), 'transfer', '在途银抵达', 0);
+  next = recordCash(beforeTransfer, refreshTotalSilver({ ...next, transferOrders: transfers, resources: { ...next.resources, silver: transit } }), 'transfer', '在途银抵达' + (transportLoss ? '，途中损失 ' + transportLoss + ' 两' : ''), -transportLoss);
+  if (transportLoss) next.riskThisQuarter = true;
 
+  if (next.guildDebt > 0 && state.completedQuarters >= next.guildDebtDue) {
+    const before = next;
+    const repayment = Math.min(next.guildDebt, next.resources.silver.hankou);
+    next = refreshTotalSilver({ ...next, guildDebt: next.guildDebt - repayment,
+      resources: { ...next.resources, silver: { ...next.resources.silver, hankou: next.resources.silver.hankou - repayment } } });
+    next = recordCash(before, next, 'capital', '偿还商帮担保本金', 0);
+    if (next.guildDebt > 0) {
+      next.riskThisQuarter = true;
+      next.resources = { ...next.resources, reputation: clamp(next.resources.reputation - 5, 0, 100) };
+      next.logs = ['商帮担保未按期还清，信誉 -5。', ...next.logs].slice(0, 50);
+    }
+  }
   const reputationChange = result.reputationChange + (state.annualDirective === 'reputation' ? 2 : 0) - (incurredDebt > 0 ? 5 : 0);
   next.resources = { ...next.resources, reputation: clamp(next.resources.reputation + reputationChange, 0, 100) };
   next.resources.silver = { ...next.resources.silver, externalDeposits: Math.max(10000, Math.round(state.resources.silver.externalDeposits *

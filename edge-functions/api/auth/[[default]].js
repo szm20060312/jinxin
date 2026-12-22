@@ -66,6 +66,8 @@ export async function onRequest(context) {
   }
 
   try {
+    if (path.endsWith('/session')) return await handleSession(request);
+    if (path.endsWith('/logout')) return await handleLogout(request);
     if (path.endsWith('/register')) {
       return await handleRegister(request);
     }
@@ -163,4 +165,26 @@ async function handleLogin(request) {
     token: sessionToken,
     expiresIn: 3600,
   });
+}
+
+async function sessionRecord(request) {
+  const body = await request.json();
+  const token = body?.token;
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const key = 'session:' + token;
+  const session = await jinxin_kv.get(key, 'json');
+  if (!session || typeof session.username !== 'string' || !Number.isFinite(session.expiresAt) || session.expiresAt <= Date.now()) return null;
+  return { key, session };
+}
+
+async function handleSession(request) {
+  const record = await sessionRecord(request);
+  if (!record) return json({ success: false, error: '会话已失效，请重新登录' }, 401);
+  return json({ success: true, username: record.session.username, expiresIn: Math.ceil((record.session.expiresAt - Date.now()) / 1000) });
+}
+
+async function handleLogout(request) {
+  const record = await sessionRecord(request);
+  if (record) await jinxin_kv.put(record.key, JSON.stringify({ ...record.session, expiresAt: 0 }));
+  return json({ success: true });
 }

@@ -76,6 +76,7 @@ function Header() {
         <button className="btn btn--sm" onClick={handleSave}>
           💾 存档
         </button>
+        <button className="btn btn--sm" onClick={exportCurrent}>导出存档</button>
         <button className="btn btn--sm" onClick={handleNewGame}>
           新局
         </button>

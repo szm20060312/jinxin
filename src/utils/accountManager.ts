@@ -11,6 +11,7 @@
 const USERS_KEY = 'jinxin_users';
 const CURRENT_USER_KEY = 'jinxin_current_user';
 const SESSION_TOKEN_KEY = 'jinxin_session_token';
+const SESSION_EXPIRY_KEY = 'jinxin_session_expiry';
 
 // 云端 API 地址（EdgeOne 部署后自动可用）
 const API_BASE = '/api/auth';
@@ -208,25 +209,53 @@ export async function cloudLogin(
     });
     const data: ApiAuthResponse = await res.json();
 
-    if (data.success && data.token) {
+    if (data.success && data.token && data.username) {
       // 保存 session token
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-      localStorage.setItem(CURRENT_USER_KEY, data.username!);
+      localStorage.setItem(CURRENT_USER_KEY, data.username);
+      localStorage.setItem(SESSION_EXPIRY_KEY, String(Date.now() + (data.expiresIn ?? 3600) * 1000));
     }
 
-    return { success: data.success, token: data.token, error: data.error };
+    return { success: !!(data.success && data.token && data.username), token: data.token, error: data.error };
   } catch (e) {
     return { success: false, error: '无法连接云端服务，请检查网络' };
   }
 }
 
-/** 云端注销 */
-export function cloudLogout(): void {
-  localStorage.removeItem(SESSION_TOKEN_KEY);
-  localStorage.removeItem(CURRENT_USER_KEY);
+export type SessionResult = { kind: 'valid'; username: string } | { kind: 'expired' } | { kind: 'unavailable' };
+
+export async function cloudSession(): Promise<SessionResult> {
+  const token = getSessionToken();
+  if (!token) return { kind: 'expired' };
+  try {
+    const response = await fetch(API_BASE + '/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    if (getSessionToken() !== token) return { kind: 'expired' };
+    if (response.status === 401) return { kind: 'expired' };
+    const data: ApiAuthResponse = await response.json();
+    if (!response.ok || !data.success || !data.username) return { kind: 'unavailable' };
+    localStorage.setItem(CURRENT_USER_KEY, data.username);
+    localStorage.setItem(SESSION_EXPIRY_KEY, String(Date.now() + (data.expiresIn ?? 0) * 1000));
+    return { kind: 'valid', username: data.username };
+  } catch {
+    return { kind: 'unavailable' };
+  }
 }
 
-/** 获取当前 session token */
+export function clearSession(): void {
+  localStorage.removeItem(SESSION_TOKEN_KEY);
+  localStorage.removeItem(CURRENT_USER_KEY);
+  localStorage.removeItem(SESSION_EXPIRY_KEY);
+}
+
+export function cloudLogout(): void {
+  const token = getSessionToken();
+  clearSession();
+  if (token) void fetch(API_BASE + '/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }), keepalive: true }).catch(() => {});
+}
+
 export function getSessionToken(): string | null {
   return localStorage.getItem(SESSION_TOKEN_KEY);
 }

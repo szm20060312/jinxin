@@ -23,7 +23,7 @@ const BRIEF_TEMPLATES: BriefTemplate[] = [
       const total = s.resources.silver.totalSilver.toLocaleString();
       const hq = s.resources.silver.headquarters.toLocaleString();
       const ratio = (calcReserveRatio(s.resources.silver) * 100).toFixed(1);
-      return `今晨盘点库银：总号存银 ${hq} 两，全号总计 ${total} 两。准备金率${ratio}%。`;
+      return `今晨盘点库银：总号存银 ${hq} 两，全号总计 ${total} 两。现银占比${ratio}%。`;
     },
     reliability: 'high',
   },
@@ -40,14 +40,14 @@ const BRIEF_TEMPLATES: BriefTemplate[] = [
   },
   {
     category: 'silver',
-    title: '准备金率预警',
+    title: '现银占比预警',
     genDescription: (s) => {
       const health = getReserveHealth(s.resources.silver);
       switch (health) {
         case 'safe':
           return '准备金充裕，号事运转无碍。';
         case 'warning':
-          return '准备金率略低于安全线，需留意周转。';
+          return '现银占比略低于安全线，需留意周转。';
         case 'danger':
           return '准备金告急！随时有挤兑风险，请速调拨白银！';
       }
@@ -231,9 +231,9 @@ export function generateMorningBriefs(state: GameState): MorningBrief[] {
     endingWarning = '🚨 信誉濒临破产！商界对贵号信心动摇，再不振作恐晚节不保。';
   } else if (totalSilver >= 1_000_000 && year >= 1814) {
     endingWarning = '🌟 库银已逼近金玉满堂之数……再加一把劲，富甲天下指日可待！';
-  } else if (year === 1812) {
-    endingWarning = '⏳ 五年之期将至。这一年，不求有功，但求无过——守成即是胜利。';
-  } else if (rep >= 80 && totalSilver >= 800_000 && year >= 1817) {
+  } else if (state.completedQuarters >= 16 && state.completedQuarters < 20) {
+    endingWarning = '⏳ 五年之期将至。这一年，不求有功，但求无过——满五年可领取守成结局，也可以继续经营。';
+  } else if (rep >= 85 && state.completedQuarters >= 28) {
     endingWarning = '🍃 功成名就，此时急流勇退，青史留名正是时候。';
   }
 

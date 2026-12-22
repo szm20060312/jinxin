@@ -200,6 +200,8 @@ export interface FinancialEntry {
   changes: Record<CashAccount, number>;
   cashChange: number;
   profit: number;
+  revenue?: number;
+  expense?: number;
 }
 export interface TransferOrder {
   id: string;
@@ -209,6 +211,7 @@ export interface TransferOrder {
   departureQuarter: number;
   arrivalQuarter: number;
   status: 'pending' | 'arrived';
+  lost?: number;
 }
 export interface QuarterlyRecord {
   year: number;
@@ -246,6 +249,12 @@ export interface GameState {
   emergencyLoan: number;
   riskThisQuarter: boolean;
   historyStartQuarter: number;
+  routeRisk: 'normal' | 'delay' | 'loss';
+  quarterActions: string[];
+  marketBoost: number;
+  guildDebt: number;
+  guildDebtDue: number;
+
   gameId: string;
   revision: number;
   randomSeed: number;

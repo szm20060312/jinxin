@@ -62,7 +62,7 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
 
   const warnings: string[] = [];
   if (hqCritical) warnings.push('🚨 总号库银告急！');
-  if (health === 'danger') warnings.push('⚠️ 准备金严重不足！');
+  if (health === 'danger') warnings.push('⚠️ 可动用现银严重不足！');
 
   const hkCrisis = state.branches.hankou.status === 'crisis' ? '（经营困难，不宜抽银）' : '';
   const zjkCrisis = state.branches.zhangjiakou.status === 'crisis' ? '（经营困难，不宜抽银）' : '';
@@ -87,6 +87,16 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
       disabledReason: '总号库银不足 25,000 两',
     },
   ];
+
+  const nextDue = state.officialRemittance?.installments.filter(i => i.quarter <= state.completedQuarters + 1).reduce((sum, i) => sum + i.remaining, 0) ?? 0;
+  const officialGap = Math.max(0, nextDue - hk);
+  if (officialGap > 0) options.push({
+    id: 'official_funding', label: '专项调拨官银兑付缺口 ' + officialGap.toLocaleString() + ' 两',
+    effects: { silver: { headquarters: -officialGap, inTransit: officialGap } },
+    _fundTransfer: { target: 'hankou', amount: officialGap },
+    predictedImpact: '下一季抵达汉口；当季已到期的款项须使用现有可动用资金。',
+    disabled: hq < officialGap, disabledReason: '总号库银不足',
+  });
 
   if (hk > recallThreshold) {
     options.push({
@@ -125,7 +135,7 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
     },
     {
       id: 'raise_limit',
-      label: `放款上限提至 ${Math.round(currentLimit * 1.5).toLocaleString()} 两（进取）`,
+      label: `放款上限提至 ${Math.min(500000, Math.round(currentLimit * 1.5)).toLocaleString()} 两（进取）`,
       effects: { reputation: -3 },
       predictedImpact: '利厚但风险增，需准备金充裕',
     },
@@ -155,7 +165,7 @@ function generateSilverOps(state: GameState): QuarterlyDecision {
     id: 'silver_ops',
     category: 'fund',
     title: '银两运营',
-    description: `总号 ${hq.toLocaleString()} 两 · 汉口 ${hk.toLocaleString()} 两 · 张家口 ${zjk.toLocaleString()} 两 · 准备金率 ${reserveRatio}%。${warnings.join(' ')}`,
+    description: `总号 ${hq.toLocaleString()} 两 · 汉口 ${hk.toLocaleString()} 两 · 张家口 ${zjk.toLocaleString()} 两 · 现银占比 ${reserveRatio}%。${warnings.join(' ')}`,
     options,
     currentValue: `放款上限 ${currentLimit.toLocaleString()} 两/季`,
     multiSelect: true,
@@ -380,8 +390,8 @@ function generateThreat(state: GameState): QuarterlyDecision | null {
     category: 'fund',
     title: `⚠️ 威胁：${chosen.title}`,
     description: chosen.description,
-    options: chosen.options.map((opt, i) => ({
-      id: `threat_${i}`,
+    options: chosen.options.map(opt => ({
+      id: opt.id,
       label: opt.label,
       effects: opt.effects,
       predictedImpact: opt.predictedImpact,

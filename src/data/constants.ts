@@ -111,8 +111,8 @@ export const MONTHLY_SALARY: Record<string, number> = {
 // ---- 汇兑业务基准 ----
 /** 每季每分号基准汇兑业务量（两）——无信誉加成时的基础值 */
 export const BASE_REMITTANCE_VOLUME: Record<string, number> = {
-  hankou: 80_000,
-  zhangjiakou: 60_000,
+  hankou: 160_000,
+  zhangjiakou: 120_000,
 };
 
 // ---- 密押更换 ----
@@ -142,4 +142,4 @@ export const PHASE_LABELS: Record<GamePhase, string> = {
 };
 
 // ---- 存档版本 ----
-export const SAVE_VERSION = '1.0.0';
+export const SAVE_VERSION = '1.1.0';

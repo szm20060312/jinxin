@@ -41,8 +41,8 @@ export function generateAnnualLedger(state: GameState): AnnualLedger {
   const totalProfit = entries.reduce((sum, e) => sum + e.profit, 0);
   return { year, branchReports, totalProfit, totalLoss: Math.max(0, -totalProfit),
     complete: records.length === 4, cashChange: entries.reduce((sum, e) => sum + e.cashChange, 0),
-    revenue: entries.reduce((sum, e) => sum + Math.max(0, e.profit), 0),
-    expenses: entries.reduce((sum, e) => sum + Math.max(0, -e.profit), 0),
+    revenue: entries.reduce((sum, e) => sum + (e.revenue ?? Math.max(0, e.profit)), 0),
+    expenses: entries.reduce((sum, e) => sum + (e.expense ?? Math.max(0, -e.profit)), 0),
     discrepancies: generateDiscrepancies(state) };
 
 }
@@ -175,8 +175,10 @@ export function calcDividendOptions(ledger: AnnualLedger, available = Infinity):
   };
 
   return [plan1, plan2, plan3].map(plan => {
-    const reserveAmount = profit - plan.ownerAmount - plan.staffAmount;
-    return { ...plan, reserveAmount, effects: { ...plan.effects, silver: { headquarters: -plan.ownerAmount - plan.staffAmount } } };
+    const ownerAmount = Math.round(profit * plan.ownerShare);
+    const staffAmount = Math.min(profit - ownerAmount, Math.round(profit * plan.staffShare));
+    const reserveAmount = profit - ownerAmount - staffAmount;
+    return { ...plan, ownerAmount, staffAmount, reserveAmount, effects: { ...plan.effects, silver: { headquarters: -ownerAmount - staffAmount } } };
   });
 }
 

@@ -1,4 +1,4 @@
-import type { GameState, GameOverType, EventEffects, DecisionOption, Staff, } from '../types';
+import type { GameState, GameOverType, EventEffects, EventOption, DecisionOption, Staff } from '../types';
 import { eligibleEndings, refreshTotalSilver } from './gameState';
 import { generateMorningBriefs } from './morning';
 import { generateQuarterlyDecisions } from './decisions';
@@ -18,6 +18,9 @@ export type GameCommand =
   | { type: 'settleQuarter' }
   | { type: 'resolveEvent'; eventId: string; optionId: string }
   | { type: 'recruit'; staffId: number }
+  | { type: 'repayLoan' }
+  | { type: 'relationship'; action: 'government' | 'merchantGuild' | 'owner' }
+  | { type: 'train'; staffId: number }
   | { type: 'audit'; index: number; investigate: boolean }
   | { type: 'finishAudit' }
   | { type: 'dividend'; planId: string }
@@ -54,6 +57,10 @@ export function applyEffects(state: GameState, effects: EventEffects): GameState
     cipher: effects.cipherChange ? { current: effects.cipherChange, monthsUsed: 0 } : state.cipher,
     staff: effects.staffLoyalty ? state.staff.map(s => ({ ...s, loyalty: clamp(s.loyalty + effects.staffLoyalty!, 0, 100) })) : state.staff,
   });
+}
+
+export function canAffordEffects(state: GameState, effects: EventEffects): boolean {
+  try { applyEffects(state, effects); return true; } catch { return false; }
 }
 
 function failure(state: GameState): GameState {
@@ -106,7 +113,7 @@ function priceOption(state: GameState, option: DecisionOption): GameState {
   }
   if (option.id === 'open_route') pricing.zhangjiakouFee = Math.min(7, Math.round((pricing.zhangjiakouFee + .3) * 10) / 10);
   if (option.id === 'match_price') pricing.hankouFee = 1.8;
-  if (option.id === 'raise_limit') pricing.loanLimit = Math.round(pricing.loanLimit * 1.5);
+  if (option.id === 'raise_limit') pricing.loanLimit = Math.min(500000, Math.round(pricing.loanLimit * 1.5));
   if (option.id === 'lower_limit') pricing.loanLimit = Math.max(10000, Math.round(pricing.loanLimit * .6));
   return { ...state, pricing };
 }
@@ -141,7 +148,8 @@ export function previewQuarter(state: GameState): GameState {
       next = { ...next, transferOrders: [...next.transferOrders, {
         id: state.gameId + '-' + state.completedQuarters + '-' + o.id, source,
         target: o._fundTransfer.target, amount: o._fundTransfer.amount,
-        departureQuarter: state.completedQuarters, arrivalQuarter: state.completedQuarters + 1, status: 'pending',
+        departureQuarter: state.completedQuarters, arrivalQuarter: state.completedQuarters + (state.routeRisk === 'delay' ? 2 : 1), status: 'pending',
+        lost: state.routeRisk === 'loss' ? Math.round(o._fundTransfer.amount * .05) : 0,
       }] };
     }
     if (o.id === 'inspect') {
@@ -169,13 +177,10 @@ function settleQuarter(state: GameState): GameState {
   let result: GameState = {
     ...next, completedQuarters: state.completedQuarters + 1,
     morningBriefs: [], recruitmentCandidate: null, pendingDecisions: [], selections: {},
-    eventQueue: [], annualLedger: null, annualStep: 1, auditResults: {}, staffChoices: {},
+    eventQueue: [], routeRisk: 'normal', quarterActions: [], marketBoost: 0, annualLedger: null, annualStep: 1, auditResults: {}, staffChoices: {},
     phase: 'morning',
   };
   result = addLog(result, '季度决策：' + (options.map(o => o.label).join('；') || '维持现状'));
-  for (const achievement of checkAchievements(result)) {
-    result = addLog({ ...result, unlockedAchievements: [...result.unlockedAchievements, achievement.id] }, achievement.logMessage);
-  }
   result = failure(result);
   if (result.phase === 'game_over') return result;
   if (state.date.season === 4) {
@@ -185,20 +190,41 @@ function settleQuarter(state: GameState): GameState {
   if (story) {
     result = { ...result, eventReturn: result.phase === 'annual' ? 'annual' : 'morning', eventQueue: [story], phase: 'event' };
   }
-  return prepare(result);
+  return prepare(result.phase === 'event' ? result : unlockAchievements(result));
+}
+
+function unlockAchievements(state: GameState): GameState {
+  let next = state;
+  for (const achievement of checkAchievements(state)) {
+    next = addLog({ ...next, unlockedAchievements: [...next.unlockedAchievements, achievement.id] }, achievement.logMessage);
+  }
+  return next;
 }
 
 function resolveEvent(state: GameState, eventId: string, optionId: string): GameState {
   const event = state.eventQueue[0];
   requireCondition(state.phase === 'event' && event?.id === eventId, '该事件已经处理或不存在。');
-  const option = event.options.find(o => o.id === optionId);
+  const fallback = optionId === '__unaffordable' && event.options.every(o => !canAffordEffects(state, o.effects));
+  const option: EventOption | undefined = fallback ? { id: optionId, text: '无力应对', effects: { reputation: -8 }, outcomeDescription: '银根不足，未能应对突发事务，信誉下降。' } : event.options.find(o => o.id === optionId);
   requireCondition(option, '该事件选项不存在。');
   let next = applyEffects(state, option.effects);
   const capital = option._crisisAction === 'ownerBailout' || option._crisisAction === 'loanShark';
   next = recordCash(state, next, capital ? 'capital' : 'event', event.title + ' · ' + option.text, capital ? 0 : undefined, operatingDate(state));
   if (event.id === 'story_official_silver' && ['accept','split'].includes(option.id)) next = acceptOfficial(next, option.id === 'split');
   if (option._crisisAction === 'loanShark') next.emergencyLoan += 50000;
-  if (event.type === 'crisis') next.riskThisQuarter = true;
+  if (event.id === 'q_bandit_attack') next.routeRisk = option.id === 'detour' ? 'delay' : option.id === '__unaffordable' ? 'loss' : 'normal';
+  if (event.id === 'q_weather_block') {
+    if (option.id === 'send_silver') next = { ...next, transferOrders: [...next.transferOrders, {
+      id: state.gameId + '-weather-' + state.completedQuarters, source: 'headquarters', target: 'zhangjiakou',
+      amount: 27000, departureQuarter: state.completedQuarters, arrivalQuarter: state.completedQuarters + 1, status: 'pending',
+    }] };
+    else next.routeRisk = 'delay';
+  }
+  if (event.type === 'crisis' || ['story_hankou_flood','story_traitor','story_cipher_leak'].includes(event.id)) {
+    const date = operatingDate(state);
+    const closing = state.eventReturn !== 'quarterly';
+    next = { ...next, riskThisQuarter: !closing, quarterlyRecords: next.quarterlyRecords.map(r => closing && r.year === date.year && r.season === date.season ? { ...r, risk: true } : r) };
+  }
   if (option._addApprentice) next = { ...next, staff: [...next.staff, nextCandidate(next)] };
   if (option._hireStaff && !next.staff.some(s => s.id === option._hireStaff?.id)) {
     next = { ...next, staff: [...next.staff, option._hireStaff] };
@@ -211,7 +237,7 @@ function resolveEvent(state: GameState, eventId: string, optionId: string): Game
   next = addLog(next, '【' + event.title + '】' + option.outcomeDescription);
   next = failure({ ...next, eventQueue: [], phase: state.eventReturn });
   if (next.phase === 'annual' && next.annualLedger) next = { ...next, annualLedger: generateAnnualLedger({ ...next, date: { year: next.annualLedger.year, season: 4, day: 90 } }) };
-  return prepare(next);
+  return prepare(state.eventReturn !== 'quarterly' ? unlockAchievements(next) : next);
 }
 
 function annualCommand(state: GameState, command: GameCommand): GameState {
@@ -283,7 +309,7 @@ function execute(state: GameState, command: GameCommand): GameState {
       if (!decision.multiSelect || option.id === 'silver_none') ids = [option.id];
       else if (ids.includes(option.id)) ids = ids.filter(id => id !== option.id);
       else {
-        ids = ids.filter(id => id !== 'silver_none' && !(option.id === 'raise_limit' && id === 'lower_limit') && !(option.id === 'lower_limit' && id === 'raise_limit'));
+        ids = ids.filter(id => id !== 'silver_none' && !(option.id.startsWith('cipher_') && id.startsWith('cipher_')) && !(option.id === 'raise_limit' && id === 'lower_limit') && !(option.id === 'lower_limit' && id === 'raise_limit'));
         ids = [...ids, option.id];
       }
       return { ...state, selections: { ...state.selections, [decision.id]: ids } };
@@ -298,6 +324,44 @@ function execute(state: GameState, command: GameCommand): GameState {
       const cost = candidate.role === 'clerk' ? 3000 : 500;
       const next = recordCash(state, applyEffects(state, { silver: { headquarters: -cost } }), 'recruit', '招聘 ' + candidate.name);
       return addLog({ ...next, staff: [...next.staff, candidate], recruitmentCandidate: candidate.id === state.recruitmentCandidate?.id ? nextCandidate({ ...next, staff: [...next.staff, candidate] }) : state.recruitmentCandidate }, '「' + candidate.name + '」加入本号。');
+    }
+    case 'relationship': {
+      requireCondition(state.phase === 'morning' && !state.quarterActions.includes('relationship'), '本季已使用人脉行动。');
+      const action = command.action;
+      const costs = { government: 15, merchantGuild: 20, owner: 20 };
+      requireCondition(state.resources.connections[action] >= costs[action], '人脉不足。');
+      requireCondition(action !== 'merchantGuild' || state.guildDebt === 0, '尚有商帮担保银未归还。');
+      requireCondition(action !== 'owner' || !state.ownerBailoutUsed, '本局东家已追加资本。');
+      const effects: EventEffects = { connections: { [action]: -costs[action] } };
+      if (action === 'merchantGuild') effects.silver = { hankou: 50000 };
+      if (action === 'owner') effects.silver = { headquarters: 30000 };
+      let next = applyEffects(state, effects);
+      next = { ...next, quarterActions: [...next.quarterActions, 'relationship'] };
+      if (action === 'government') next.marketBoost = .15;
+      if (action === 'merchantGuild') {
+        next.guildDebt = 50000;
+        next.guildDebtDue = state.completedQuarters + 2;
+      }
+      if (action === 'owner') next.ownerBailoutUsed = true;
+      const label = action === 'government' ? '官府引荐商户，本季汇兑量 +15%' : action === 'merchantGuild' ? '商帮担保五万两，两个季度后归还' : '东家追加资本三万两';
+      return addLog(recordCash(state, next, 'capital', label, 0), label);
+    }
+    case 'train': {
+      requireCondition(state.phase === 'morning' && !state.quarterActions.includes('training'), '本季已安排专训。');
+      const staff = state.staff.find(s => s.id === command.staffId);
+      requireCondition(staff, '伙友不存在。');
+      let next = applyEffects(state, { silver: { headquarters: -1000 } });
+      next = { ...next, quarterActions: [...next.quarterActions, 'training'], staff: next.staff.map(s => s.id === staff.id
+        ? { ...s, loyalty: Math.min(100, s.loyalty + 2), monthsTrained: s.monthsTrained + (s.role === 'apprentice' ? 3 : 0),
+          ability: Math.min(100, s.ability + (s.role === 'clerk' ? 3 : 0)) } : s) };
+      return addLog(recordCash(state, next, 'decision', '专训 ' + staff.name, -1000), '已安排' + staff.name + '专训。');
+    }
+    case 'repayLoan': {
+      requireCondition(state.phase === 'morning' && state.emergencyLoan > 0, '当前没有可偿还借款。');
+      const paid = Math.min(state.emergencyLoan, state.resources.silver.headquarters);
+      requireCondition(paid > 0, '总号库银不足。');
+      const next = applyEffects(state, { silver: { headquarters: -paid } });
+      return addLog(recordCash(state, { ...next, emergencyLoan: state.emergencyLoan - paid }, 'capital', '偿还地下钱庄本金', 0), '已偿还借款 ' + paid + ' 两。');
     }
     case 'end': {
       requireCondition(eligibleEndings(state).includes(command.ending), '尚未满足此结局条件。');

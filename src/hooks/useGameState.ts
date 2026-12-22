@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { GameState } from '../types';
 import { applyCommand, type GameCommand } from '../engine/commands';
-import { exportSave, writeSave } from '../utils/gameStorage';
+import { exportSave, saveKey, serializeSave, writeSave } from '../utils/gameStorage';
 
 interface GameContextValue {
   state: GameState;
@@ -45,6 +45,12 @@ export function GameProvider({ username, initial, raw, children }: {
 
   const execute = (command: GameCommand) => {
     if (!active.current || current.current.revision !== state.revision) return false;
+    try {
+      if (localStorage.getItem(saveKey(username)) !== stored.current) {
+        setSaveError('另一页面已更新存档，请刷新后继续。');
+        return false;
+      }
+    } catch { setSaveError('无法读取本地存储，请导出当前进度。'); return false; }
     const result = applyCommand(current.current, command);
     if (!result.ok) {
       setSaveError(result.error);
@@ -57,7 +63,7 @@ export function GameProvider({ username, initial, raw, children }: {
   };
 
   return React.createElement(GameContext.Provider, {
-    value: { state, execute, save, saveError, exportCurrent: () => exportSave(JSON.stringify({ state: current.current, version: '0.1.0', savedAt: new Date().toISOString() })) },
+    value: { state, execute, save, saveError, exportCurrent: () => exportSave(serializeSave(username, current.current)) },
   }, children);
 }
 

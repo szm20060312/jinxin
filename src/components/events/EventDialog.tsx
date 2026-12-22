@@ -3,7 +3,7 @@
 // ============================================================
 
 import { useGameState } from '../../hooks/useGameState';
-import { applyEffects } from '../../engine/commands';
+import { canAffordEffects } from '../../engine/commands';
 import type { GameEvent } from '../../types';
 
 // 事件类型图标
@@ -22,7 +22,7 @@ export function EventDialog({ event }: EventDialogProps) {
   const icon = EVENT_TYPE_ICONS[event.type] || '📋';
   const handleChoice = (option: (typeof event.options)[number]) => execute({ type: 'resolveEvent', eventId: event.id, optionId: option.id });
   const canAfford = (option: (typeof event.options)[number]) => {
-    try { applyEffects(state, option.effects); return true; } catch { return false; }
+    return canAffordEffects(state, option.effects);
   };
 
   // 事件描述换行处理
@@ -70,6 +70,9 @@ export function EventDialog({ event }: EventDialogProps) {
 
       {/* 选项 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {event.options.every(opt => !canAfford(opt)) && (
+          <button className="btn btn--lg" onClick={() => execute({ type: 'resolveEvent', eventId: event.id, optionId: '__unaffordable' })}>无力应对（信誉 −8）</button>
+        )}
         {event.options.map((opt) => (
           <button
             key={opt.id}

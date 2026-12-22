@@ -14,7 +14,7 @@ import { LoginPage } from './components/auth/LoginPage';
 import { DifficultySelect } from './components/auth/DifficultySelect';
 import { EndingPreview } from './components/auth/EndingPreview';
 import { StoryIntro } from './components/auth/StoryIntro';
-import { archiveSave, exportSave, readSave, recoverLegacy } from './utils/gameStorage';
+import { archiveSave, exportSave, importSave, readSave, recoverLegacy } from './utils/gameStorage';
 import { createInitialState } from './engine/gameState';
 import { audioManager } from './utils/audioManager';
 import type { Difficulty } from './types';
@@ -33,6 +33,16 @@ function PlayerGame({ user }: { user: string }) {
   const [showIntro, setShowIntro] = useState(true);
   const [gameKey, setGameKey] = useState(0);
   const [error, setError] = useState('');
+  const handleImport = async (file?: File) => {
+    if (!file) return;
+    if (!window.confirm('导入存档会备份当前进度并切换至所选存档，是否继续？')) return;
+    try {
+      importSave(user, await file.text());
+      setLoaded(readSave(user));
+      setGameKey(k => k + 1);
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : '导入失败'); }
+  };
 
   const handleResetToMenu = useCallback(() => {
     try {
@@ -58,10 +68,14 @@ function PlayerGame({ user }: { user: string }) {
         catch (e) { setError(e instanceof Error ? e.message : '恢复失败'); }
       }}>保留当前余额继续</button>}
       <button className="btn" onClick={handleResetToMenu}>备份原件并新开局</button>
+      <label>导入备份 <input type="file" accept="application/json,.json" onChange={e => void handleImport(e.target.files?.[0])} /></label>
     </div>;
   }
 
-  if (loaded.kind === 'missing' && showIntro) return <StoryIntro onFinish={() => setShowIntro(false)} />;
+  if (loaded.kind === 'missing' && showIntro) return <>
+    <div className="save-import"><label>导入已有存档 <input type="file" accept="application/json,.json" onChange={e => void handleImport(e.target.files?.[0])} /></label>{error && <p role="alert">{error}</p>}</div>
+    <StoryIntro onFinish={() => setShowIntro(false)} />
+  </>;
   if (loaded.kind === 'missing' && !difficulty) return <DifficultySelect onSelect={(d) => { setDifficulty(d); setShowPreview(true); }} />;
   if (loaded.kind === 'missing' && showPreview && difficulty) return <EndingPreview difficulty={difficulty} onStart={() => setShowPreview(false)} />;
 
@@ -76,8 +90,12 @@ function PlayerGame({ user }: { user: string }) {
 }
 
 function GameApp() {
-  const { user } = useAuth();
-  return user ? <PlayerGame key={user} user={user} /> : <LoginPage />;
+  const { user, checking, sessionError, retrySession } = useAuth();
+  if (checking) return <div className="empty-state" role="status">正在验证大掌柜身份……</div>;
+  return user ? <PlayerGame key={user} user={user} /> : <>
+    {sessionError && <div role="alert" className="session-message">{sessionError} <button className="btn btn--sm" onClick={retrySession}>重试验证</button></div>}
+    <LoginPage />
+  </>;
 }
 
 function App() {

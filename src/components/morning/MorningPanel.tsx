@@ -10,7 +10,8 @@
 import { useState } from 'react';
 import { useGameState } from '../../hooks/useGameState';
 import { MorningBriefCard } from './MorningBriefCard';
-import { SEASON_NAMES } from '../../data/constants';
+import { officialDue } from '../../engine/ledger';
+import { CIPHER_SAFE_MONTHS, SEASON_NAMES } from '../../data/constants';
 
 export function MorningPanel() {
   const { state, execute } = useGameState();
@@ -22,6 +23,14 @@ export function MorningPanel() {
   const rep = state.resources.reputation;
   const seasonName = SEASON_NAMES[state.date.season - 1];
   const reserveRatio = ((silver.totalSilver - silver.inTransit) / (silver.totalSilver || 1) * 100).toFixed(1);
+
+  const previous = state.quarterlyRecords[state.quarterlyRecords.length - 1];
+  const contract = state.officialRemittance;
+  const due = officialDue(state);
+  const pending = state.transferOrders.filter(order => order.status === 'pending' && order.target === 'hankou').reduce((sum, order) => sum + order.amount, 0);
+  const shortage = Math.max(0, due - silver.hankou);
+  const upcoming = contract?.installments.filter(i => i.remaining > 0).reduce((sum, i) => sum + i.remaining, 0) ?? 0;
+  const safeMonths = CIPHER_SAFE_MONTHS[state.cipher.current];
 
   return (
     <div className="phase-enter">
@@ -39,6 +48,19 @@ export function MorningPanel() {
         </p>
       </div>
 
+      {previous && <div className="card">
+        <strong>上季经营</strong>
+        <p>净利 {previous.netIncome.toLocaleString()} 两 · 汇兑 {(previous.hankouVolume + previous.zhangjiakouVolume).toLocaleString()} 两</p>
+        <p>汇费 {(previous.hankouRevenue + previous.zhangjiakouRevenue).toLocaleString()} 两 · 放款利息 {previous.loanInterest.toLocaleString()} 两 · 运营及存息 {(-previous.operatingExpense - previous.depositExpense).toLocaleString()} 两</p>
+      </div>}
+      {contract && <div className="card" role="status">
+        <strong>官银汇兑 · 汉口分号</strong>
+        <p>受托本金 {contract.principal.toLocaleString()} 两 · 已兑付 {contract.paid.toLocaleString()} 两 · 未兑付 {upcoming.toLocaleString()} 两</p>
+        <p>本季到期 {due.toLocaleString()} 两 · 汉口现银 {silver.hankou.toLocaleString()} 两 · 在途待送达 {pending.toLocaleString()} 两</p>
+        {shortage > 0 && <p className="text-loss">尚缺 {shortage.toLocaleString()} 两，请筹资或调度。</p>}
+        <p>待收垫款 {contract.receivables.reduce((sum, r) => sum + r.amount, 0).toLocaleString()} 两 · 已赚汇费 {contract.fees.toLocaleString()} 两</p>
+      </div>}
+      {state.emergencyLoan > 0 && <div className="card"><strong>地下钱庄借款 {state.emergencyLoan.toLocaleString()} 两</strong><p>未偿清时每季利息 3,000 两。</p><button className="btn" disabled={silver.headquarters <= 0} onClick={() => execute({ type: 'repayLoan' })}>偿还借款</button></div>}
       {/* HQ 枯竭紧急警告 */}
       {silver.headquarters <= 0 && (
         <div style={{
@@ -77,7 +99,7 @@ export function MorningPanel() {
           </div>
         </div>
         <div>
-          <span style={{ color: 'var(--color-ink-muted)', fontSize: '0.78rem' }}>📊 准备金率</span>
+          <span style={{ color: 'var(--color-ink-muted)', fontSize: '0.78rem' }}>📊 现银占比</span>
           <div style={{ fontSize: '1.1rem', fontWeight: 700, color: Number(reserveRatio) < 20 ? 'var(--color-loss)' : 'var(--color-ink)' }}>
             {reserveRatio}%
           </div>
@@ -95,8 +117,8 @@ export function MorningPanel() {
         <div>
           <span style={{ color: 'var(--color-ink-muted)', fontSize: '0.78rem' }}>🔐 密押</span>
           <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>{state.cipher.monthsUsed} 月</div>
-          <div style={{ fontSize: '0.72rem', color: state.cipher.monthsUsed > 12 ? 'var(--color-loss)' : 'var(--color-ink-light)' }}>
-            {state.cipher.monthsUsed > 12 ? '⚠️ 建议更换' : '安全期内'}
+          <div style={{ fontSize: '0.72rem', color: state.cipher.monthsUsed >= safeMonths ? 'var(--color-loss)' : 'var(--color-ink-light)' }}>
+            {state.cipher.monthsUsed >= safeMonths ? '⚠️ 建议更换' : '安全期内'}
           </div>
         </div>
       </div>

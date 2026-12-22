@@ -5,12 +5,20 @@ const accounts: CashAccount[] = ['headquarters', 'hankou', 'zhangjiakou', 'inTra
 
 /** 按原始余额记录现金流，利润单独标记，调拨和本金不进入利润。 */
 export function recordCash(before: GameState, after: GameState, category: FinancialEntry['category'],
-  description: string, profit?: number, date: GameDate = before.date): GameState {
+  description: string, profit?: number, date: GameDate = before.date, gross?: { revenue: number; expense: number }): GameState {
   const changes = Object.fromEntries(accounts.map(key => [key, after.resources.silver[key] - before.resources.silver[key]])) as Record<CashAccount, number>;
   const cashChange = accounts.reduce((sum, key) => sum + changes[key], 0);
-  const entry = { year: date.year, season: date.season, category, description, changes, cashChange, profit: profit ?? cashChange };
+  const netProfit = profit ?? cashChange;
+  const entry = { year: date.year, season: date.season, category, description, changes, cashChange, profit: netProfit,
+    revenue: gross?.revenue ?? Math.max(0, netProfit), expense: gross?.expense ?? Math.max(0, -netProfit) };
   if (cashChange === 0 && (profit ?? 0) === 0 && accounts.every(k => changes[k] === 0)) return after;
-  return { ...after, financialEntries: [...after.financialEntries, entry] };
+  return {
+    ...after, financialEntries: [...after.financialEntries, entry],
+    quarterlyRecords: after.quarterlyRecords.map(record => record.year === date.year && record.season === date.season
+      ? { ...record, ending: record.ending + cashChange, netIncome: record.netIncome + entry.profit,
+          risk: record.risk || after.riskThisQuarter }
+      : record),
+  };
 }
 
 export function operatingDate(state: GameState): GameDate {
@@ -84,5 +92,5 @@ export function settleOfficial(state: GameState): GameState {
 }
 
 export function reservedHeadquarters(state: GameState): number {
-  return Math.max(0, state.resources.silver.headquarters - state.operatingDebt - state.emergencyLoan);
+  return Math.max(0, state.resources.silver.headquarters - state.operatingDebt - state.emergencyLoan - state.guildDebt);
 }

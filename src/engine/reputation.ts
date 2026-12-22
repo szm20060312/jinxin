@@ -62,7 +62,9 @@ export function calcSeasonalReputationChange(state: GameState): number {
     delta = Math.max(delta, -1);
   }
 
-  return Math.round(delta * tierDamping[getReputationTier(state.resources.reputation)]) + cipherPenalty;
+  const averageFee = (state.pricing.hankouFee + state.pricing.zhangjiakouFee) / 2;
+  const expensiveService = averageFee >= 5.5 ? -2 : averageFee >= 4.5 ? -1 : 0;
+  return Math.round(delta * tierDamping[getReputationTier(state.resources.reputation)]) + cipherPenalty + expensiveService;
 }
 
 // ---- 重大事件信誉冲击 ----

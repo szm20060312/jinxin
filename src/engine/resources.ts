@@ -5,11 +5,11 @@
 import type { GameState, BranchId, SilverState } from '../types';
 import { MIN_RESERVE_RATIO, SAFE_RESERVE_RATIO } from '../data/constants';
 
-// ---- 准备金率 ----
+// ---- 现银占比 ----
 
 /**
- * 计算票号当前准备金率
- * 准备金率 = (总库银 - 在途银) / 总银两
+ * 计算票号当前现银占比
+ * 现银占比 = (总库银 - 在途银) / 总银两
  */
 export function calcReserveRatio(silver: SilverState): number {
   const total = silver.totalSilver;
@@ -19,7 +19,7 @@ export function calcReserveRatio(silver: SilverState): number {
 }
 
 /**
- * 准备金率健康状态
+ * 现银占比健康状态
  */
 export type ReserveHealth = 'safe' | 'warning' | 'danger';
 
@@ -31,16 +31,16 @@ export function getReserveHealth(silver: SilverState): ReserveHealth {
 }
 
 /**
- * 准备金率对应的提示消息
+ * 现银占比对应的提示消息
  */
 export function getReserveWarning(silver: SilverState): string | null {
   const health = getReserveHealth(silver);
   const ratio = (calcReserveRatio(silver) * 100).toFixed(1);
   switch (health) {
     case 'danger':
-      return `⚠️ 准备金率 ${ratio}%！已低于底线 ${(MIN_RESERVE_RATIO * 100).toFixed(0)}%，随时可能挤兑崩盘！`;
+      return `⚠️ 现银占比 ${ratio}%！已低于底线 ${(MIN_RESERVE_RATIO * 100).toFixed(0)}%，随时可能挤兑崩盘！`;
     case 'warning':
-      return `⚡ 准备金率 ${ratio}%，偏低。建议增加库银或减少放款。`;
+      return `⚡ 现银占比 ${ratio}%，偏低。建议增加库银或减少放款。`;
     case 'safe':
       return null;
   }

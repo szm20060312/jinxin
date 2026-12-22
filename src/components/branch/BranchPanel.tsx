@@ -129,7 +129,7 @@ function TotalHeadquarters() {
       <div className="card__body">
         <p style={{ marginBottom: 4 }}>
           库银：<strong>{hq.toLocaleString()} 两</strong>
-          <span className="text-muted" style={{ marginLeft: 12 }}>准备金率 {ratio}%</span>
+          <span className="text-muted" style={{ marginLeft: 12 }}>现银占比 {ratio}%</span>
         </p>
         <p className="text-muted" style={{ fontSize: '0.85rem' }}>
           决策中枢 · 银库总部 · 密押中心

@@ -6,6 +6,7 @@
 
 import { useMemo } from 'react';
 import type { GameState } from '../../types';
+import { reservedHeadquarters } from '../../engine/ledger';
 import { eligibleEndings } from '../../engine/gameState';
 import { useGameState } from '../../hooks/useGameState';
 import { calcDividendOptions, calcStaffPerformance, getBranchName, getRatingLabel, getRatingColor } from '../../engine/annual';
@@ -91,7 +92,7 @@ function StepAudit({ onNext }: { onNext: () => void }) {
         <div className="card__title">年度汇总</div>
         <div className="card__body">
           <p>
-            全年净利润：
+            {ledger.complete ? '全年净利润：' : '已记录期间净利润（历史不完整）：'}
             <span className={ledger.totalProfit >= 0 ? 'text-profit' : 'text-loss'} style={{ fontWeight: 700, fontSize: '1.2rem' }}>
               {ledger.totalProfit.toLocaleString()} 两
             </span>
@@ -170,7 +171,7 @@ function StepDividend({ onNext }: { onNext: (plan: DividendPlan) => void }) {
   const ledger = state.annualLedger;
   if (!ledger) return null;
 
-  const plans = useMemo(() => calcDividendOptions(ledger, state.resources.silver.headquarters), [ledger, state.resources.silver.headquarters]);
+  const plans = useMemo(() => calcDividendOptions(ledger, reservedHeadquarters(state)), [ledger, state]);
 
   return (
     <div>
@@ -310,8 +311,8 @@ function StepPlan({ onFinish, onRetire }: { onFinish: (goal: string) => void; on
     {
       id: 'consolidate',
       title: '固本培元',
-      desc: '夯实内功，提升准备金率，降低经营风险。',
-      target: '准备金率安全线优先',
+      desc: '夯实内功，提升现银占比，降低经营风险。',
+      target: '现银占比安全线优先',
     },
     {
       id: 'reputation',
