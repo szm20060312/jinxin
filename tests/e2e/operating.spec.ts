@@ -291,3 +291,20 @@ test('Vite 本地隔离认证直接注册、登录及刷新验证', async ({ pag
   await page.getByRole('button', { name: '退出', exact: true }).click();
   await expect(page.getByRole('button', { name: '进入票号' })).toBeVisible();
 });
+
+test('390 像素触摸模式下切换经营导航与提交季度选择', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await start(page, createInitialState('normal', 99));
+    await page.getByRole('navigation', { name: '经营导航' }).getByRole('button', { name: '分号', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: /分号网络/ })).toBeVisible();
+    await page.getByRole('navigation', { name: '经营导航' }).getByRole('button', { name: '经营', exact: true }).tap();
+    await page.getByRole('button', { name: /进入季度决策/ }).tap();
+    if ((await loadState(page)).phase === 'event') await page.locator('.app-main .btn--lg:enabled').first().tap();
+    await page.getByRole('button', { name: /维持不变/ }).tap();
+    await page.getByRole('button', { name: /颁布号规/ }).tap();
+    await expect.poll(async () => (await loadState(page)).completedQuarters).toBe(1);
+    await checkWidth(page);
+  } finally { await context.close(); }
+});
