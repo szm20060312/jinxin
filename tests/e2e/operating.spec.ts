@@ -4,7 +4,7 @@ import { STORY_HANKOU_FLOOD } from '../../src/data/events';
 import { serializeSave } from '../../src/utils/gameStorage';
 import type { GameState } from '../../src/types';
 
-const player = 'test-player';
+const player = 'test_player';
 const key = 'jinxin_save_' + player;
 
 async function start(page: Page, state: GameState, currentFormat = false) {
@@ -122,7 +122,6 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     await page.goto('/');
     await checkWidth(page);
     await page.getByPlaceholder('请输入您的名号').fill(player);
-    await page.getByPlaceholder('请输入密令').fill('test-only');
     await page.getByRole('button', { name: '进入票号' }).click();
     await page.getByRole('button', { name: '跳过 »' }).click();
     await checkWidth(page);
@@ -224,20 +223,10 @@ test('后续主线处理后返回本季摘要，已结年账不重复', async ({
   expect((await loadState(page)).annualLedger).toBeNull();
 });
 
-test('账号切换与注销隔离存档，失效会话返回登录', async ({ page }) => {
-  await page.route('**/api/auth/**', async route => {
-    const url = route.request().url();
-    const data = route.request().postDataJSON() ?? {};
-    if (url.endsWith('/session')) {
-      await route.fulfill({ status: 401, json: { success: false } });
-    } else if (url.endsWith('/login')) {
-      await route.fulfill({ json: { success: true, username: data.username, token: 'test-' + data.username, expiresIn: 3600 } });
-    } else await route.fulfill({ json: { success: true } });
-  });
+test('名号切换隔离存档并可恢复', async ({ page }) => {
   await page.goto('/');
   const signIn = async (name: string) => {
     await page.getByPlaceholder('请输入您的名号').fill(name);
-    await page.getByPlaceholder('请输入密令').fill('test-only');
     await page.getByRole('button', { name: '进入票号' }).click();
   };
   const newGame = async (difficulty: RegExp) => {
@@ -254,8 +243,7 @@ test('账号切换与注销隔离存档，失效会话返回登录', async ({ pa
   const balances = await page.evaluate(() => ['AccountA','AccountB'].map(name => JSON.parse(localStorage.getItem('jinxin_save_' + name)!).state.resources.silver.totalSilver));
   expect(balances).toEqual([770000, 310000]);
   await page.reload();
-  await expect(page.getByRole('button', { name: '进入票号' })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('jinxin_save_AccountB'))).not.toBeNull();
+  await expect(page.getByText('大掌柜：AccountB')).toBeVisible();
 });
 
 test('静音切换、教程重看与退出流程', async ({ page }) => {
@@ -271,25 +259,6 @@ test('静音切换、教程重看与退出流程', async ({ page }) => {
   await expect(page.getByTitle('取消静音')).toBeVisible();
   await page.getByTitle('取消静音').click();
   await expect(mute).toBeVisible();
-});
-
-test('Vite 本地隔离认证直接注册、登录及刷新验证', async ({ page }) => {
-  const account = 'Local' + Math.floor(Math.random() * 100000);
-  await page.goto('/');
-  await page.getByRole('button', { name: '注册', exact: true }).click();
-  await page.getByPlaceholder('取一个响亮的名号').fill(account);
-  await page.getByPlaceholder('请输入密令').fill('local-test-password');
-  await page.getByPlaceholder('请再次输入密令').fill('local-test-password');
-  await page.getByRole('button', { name: '开设新号' }).click();
-  await page.getByRole('button', { name: '跳过 »' }).click();
-  await page.getByRole('button', { name: /普通模式/ }).click();
-  await page.getByRole('button', { name: '开始游戏' }).click();
-  await page.getByTitle('跳过教程').click();
-  await expect(page.getByText('大掌柜：' + account)).toBeVisible();
-  await page.reload();
-  await expect(page.getByText('大掌柜：' + account)).toBeVisible();
-  await page.getByRole('button', { name: '退出', exact: true }).click();
-  await expect(page.getByRole('button', { name: '进入票号' })).toBeVisible();
 });
 
 test('390 像素触摸模式下切换经营导航与提交季度选择', async ({ browser }) => {

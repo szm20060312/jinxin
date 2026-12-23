@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import localAuth from './scripts/local-auth.mjs';
 
 export default defineConfig({
-  plugins: [react(), localAuth()],
+  base: process.env.VITE_BASE_PATH || '/',
+  plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

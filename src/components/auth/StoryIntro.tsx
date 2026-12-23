@@ -60,7 +60,7 @@ function buildAudioMap(): Map<number, number> {
 
 /** 音频文件路径 */
 function audioPath(audioIdx: number): string {
-  return `/audio/story/line_${String(audioIdx).padStart(2, '0')}.mp3`;
+  return `${import.meta.env.BASE_URL}audio/story/line_${String(audioIdx).padStart(2, '0')}.mp3`;
 }
 
 interface Props {

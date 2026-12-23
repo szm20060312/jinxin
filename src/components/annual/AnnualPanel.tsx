@@ -402,7 +402,7 @@ export function AnnualPanel() {
   return (
     <div className="phase-enter">
       <img
-        src="/img/banner-yearend-hy.webp"
+        src={import.meta.env.BASE_URL + 'img/banner-yearend-hy.webp'}
         alt="年终合账"
         className="panel-banner"
         loading="lazy"

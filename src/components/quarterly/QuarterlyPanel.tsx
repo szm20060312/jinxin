@@ -132,7 +132,7 @@ export function QuarterlyPanel() {
   return (
     <div className="phase-enter">
       <img
-        src="/img/banner-quarterly-hy.webp"
+        src={import.meta.env.BASE_URL + 'img/banner-quarterly-hy.webp'}
         alt="季度决策"
         className="panel-banner"
         loading="lazy"

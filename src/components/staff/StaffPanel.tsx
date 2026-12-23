@@ -235,7 +235,7 @@ export function StaffPanel() {
       {filtered.length === 0 && (
         <div className="empty-state">
           <img
-            src="/img/empty-staff-hy.webp"
+            src={import.meta.env.BASE_URL + 'img/empty-staff-hy.webp'}
             alt="无伙友"
             className="empty-state__image"
             loading="lazy"

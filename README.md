@@ -2,17 +2,17 @@
 
 > 一盏油灯，一方算盘，一间青砖灰瓦的票号。你执掌的不是账簿，是乱世中比皇权更实在的东西——**白银的流动**。
 >
-> 模拟晋商票号经营 · 文字策略 Web 游戏 · EdgeOne 全栈部署 · v1.3.0-rc.1 本地候选版本
+> 模拟晋商票号经营 · 文字策略 Web 游戏 · GitHub Pages 静态部署 · v1.3.0-rc.1
 
 | 🎮 在线体验 | 📦 源码 | 🎬 演示视频 |
 |------------|--------|------------|
-| **[jinxin-global-7r9lo8rl.edgeone.dev](https://jinxin-global-7r9lo8rl.edgeone.dev)** | [github.com/szm20060312/jinxin](https://github.com/szm20060312/jinxin) | **[B站演示视频](https://www.bilibili.com/video/BV15ETu6qEpf/)** |
+| **[szm20060312.github.io/jinxin/](https://szm20060312.github.io/jinxin/)** | [github.com/szm20060312/jinxin](https://github.com/szm20060312/jinxin) | **[B站演示视频](https://www.bilibili.com/video/BV15ETu6qEpf/)** |
 
 ---
 
 ## v1.3 候选版本
 
-S0–S3 重构由 [项目优化与重构方案](dev_doc/项目优化与重构方案.md) 指导。线上链接仍指向原已发布版本，候选版本的生产上线需单独验收。
+S0–S3 重构由 [项目优化与重构方案](dev_doc/项目优化与重构方案.md) 指导。通过 GitHub Actions 构建并部署。
 
 - 季度、事件、招聘、年终与结局通过统一经营命令提交，保存完整状态。
 - 自有银、代客本金、在途、应收、负债和经营流水分账，官银支持全接、分批或拒绝。
@@ -159,31 +159,11 @@ S0–S3 重构由 [项目优化与重构方案](dev_doc/项目优化与重构方
 | CC0 / 开源字体 | 阿里妈妈数黑体（标题）+ 抖音美好体（正文）+ Montserrat（数字） |
 | 响应式 CSS | 宣纸卷轴古风主题，最小宽度 960px，适配桌面/平板 |
 
-### 部署
+### 部署与存档
 
-| 平台 | 说明 |
-|------|------|
-| **EdgeOne Pages** | 静态站点 + Edge Functions + KV Storage 全栈托管 |
-| **线上地址** | [jinxin-global-7r9lo8rl.edgeone.dev](https://jinxin-global-7r9lo8rl.edgeone.dev) |
-| **任意静态服务器** | `dist/` 目录直接部署 |
+项目通过 GitHub Actions 构建并部署至 GitHub Pages。输入名号后即可开始，存档保存在当前浏览器，支持导出和导入。
 
-### 后端架构
-
-| 组件 | 说明 |
-|------|------|
-| **Edge Functions (V8)** | `edge-functions/api/auth/[[default]].js` — 用户注册/登录 API |
-| **KV Storage** | `jinxin_kv` — 用户密码存储（PBKDF2-SHA256，10 万次迭代 + 随机盐） |
-| **Session** | 32 字节随机 token，1 小时过期，KV 存储，支持验证及注销 |
-
-### 存档与认证
-
-| 模块 | 实现 |
-|------|------|
-| 数据保存 | 分账号存储、格式版本、旧档备份、校验值、导入导出、修订冲突检测 |
-| 经营规则 | 使用同步的完整状态提交、确定性随机状态和阶段校验 |
-| 身份验证 | 云端 PBKDF2 密码哈希、会话有效期与注销 |
-
-存档校验用于发现损坏及误操作，当前为本地经营游戏。未来排行榜若需要防作弊，需由服务端验证经营记录。
+旧站点与 GitHub Pages 的浏览器存储互相独立。可从旧站导出存档，再在新站输入相同名号后导入。存档文件应妥善保管。
 
 ### 背景音乐
 
@@ -197,8 +177,7 @@ S0–S3 重构由 [项目优化与重构方案](dev_doc/项目优化与重构方
 ```
 ├── dev_doc/              # 开发文档（远景愿景 + MVP 设计 + AI 提示词 + 审查报告）
 ├── dev_log/              # 每日开发日志（YYYY-MM-DD.md）
-├── edge-functions/       # EdgeOne Edge Functions（后端 API）
-│   └── api/auth/[[default]].js  # 用户认证（注册/登录）
+├── edge-functions/       # 历史认证实现（供兼容性测试）
 ├── public/               # 静态资源（字体 / 图片 / 音频）
 ├── src/
 │   ├── components/       # UI 组件
@@ -235,7 +214,7 @@ S0–S3 重构由 [项目优化与重构方案](dev_doc/项目优化与重构方
 npm install
 
 # 启动开发服务器（默认 http://localhost:3000）
-# 本地账号使用临时内存 KV，服务重启后重新注册
+# 输入名号即可进入，进度保存在本地浏览器
 npm run dev
 
 # 类型检查 + 生产构建

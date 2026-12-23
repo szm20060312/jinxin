@@ -35,7 +35,7 @@ export function useNav() {
 
 function Header() {
   const { state, execute, save, saveError, exportCurrent, writable } = useGameState();
-  const { user, logout, sessionError, retrySession } = useAuth();
+  const { user, logout } = useAuth();
   const { setView, openGuide } = useNav();
   const { toast } = useToast();
   const { date } = state;
@@ -99,7 +99,6 @@ function Header() {
         {eligibleEndings(state).map(ending => <button key={ending} className="btn btn--sm" onClick={() => chooseEnding(ending)}>{endingNames[ending]}</button>)}
         <button className="btn btn--sm" onClick={() => setShowEndings(false)}>继续经营</button>
       </div>}
-      {sessionError && <p role="status">{sessionError} <button className="btn btn--sm" onClick={retrySession}>重试验证</button></p>}
       {saveError && <div role="alert" className="form-error">{saveError} <button className="btn btn--sm" onClick={exportCurrent}>导出当前进度</button></div>}
     </header>
   );

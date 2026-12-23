@@ -43,7 +43,7 @@ export function MorningPanel() {
   return (
     <div className="phase-enter">
       <img
-        src="/img/banner-morning-hy.webp"
+        src={import.meta.env.BASE_URL + 'img/banner-morning-hy.webp'}
         alt="晨间简报"
         className="panel-banner"
         loading="lazy"

@@ -34,7 +34,7 @@ export function EventDialog({ event }: EventDialogProps) {
       {/* 危机事件：警戒边框装饰 */}
       {event.type === 'crisis' && (
         <img
-          src="/img/border-thunder-hy.webp"
+          src={import.meta.env.BASE_URL + 'img/border-thunder-hy.webp'}
           alt=""
           className="event-border-strip"
           loading="lazy"

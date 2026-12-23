@@ -90,12 +90,8 @@ function PlayerGame({ user }: { user: string }) {
 }
 
 function GameApp() {
-  const { user, checking, sessionError, retrySession } = useAuth();
-  if (checking) return <div className="empty-state" role="status">正在验证大掌柜身份……</div>;
-  return user ? <PlayerGame key={user} user={user} /> : <>
-    {sessionError && <div role="alert" className="session-message">{sessionError} <button className="btn btn--sm" onClick={retrySession}>重试验证</button></div>}
-    <LoginPage />
-  </>;
+  const { user } = useAuth();
+  return user ? <PlayerGame key={user} user={user} /> : <LoginPage />;
 }
 
 function App() {

@@ -83,7 +83,7 @@ export function LogPanel() {
       {filter !== 'finance' && (filtered.length === 0 ? (
         <div className="empty-state">
           <img
-            src="/img/empty-log-hy.webp"
+            src={import.meta.env.BASE_URL + 'img/empty-log-hy.webp'}
             alt="暂无日志"
             className="empty-state__image"
             loading="lazy"

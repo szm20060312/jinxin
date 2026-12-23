@@ -27,7 +27,7 @@ function BranchDetailCard({ branchId }: { branchId: BranchId }) {
       style={{ borderLeft: `4px solid ${status.color}` }}
     >
       <img
-        src="/img/badge-ruyi-hy.webp"
+        src={import.meta.env.BASE_URL + 'img/badge-ruyi-hy.webp'}
         alt=""
         className="card-corner-badge"
         loading="lazy"
